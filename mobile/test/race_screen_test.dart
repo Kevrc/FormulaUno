@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:formula_uno/domain/catalog.dart';
 import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
+import 'package:formula_uno/ui/game_theme.dart';
 import 'package:formula_uno/ui/race_screen.dart';
 import 'package:formula_uno/ui/race_hud.dart';
 import 'package:formula_uno/ui/race_view_3d.dart';
@@ -87,4 +88,52 @@ void main() {
       expect(calls.where((c) => c.startsWith('F1.frame(')), isNotEmpty);
     },
   );
+
+  testWidgets('resultados: tu fila resaltada y la vuelta rápida en morado', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    CarResult car(String id, int? best, {bool retired = false}) => CarResult(
+      id: id,
+      lapsCompleted: retired ? 1 : 3,
+      progress: 0,
+      bestLapMs: best,
+      finished: !retired,
+      retired: retired,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: gameTheme(),
+        home: Scaffold(
+          body: RaceResults(
+            results: [
+              car('drv-03', 57350),
+              car('drv-01', 55850),
+              car('drv-07', null, retired: true),
+            ],
+            playerId: 'drv-01',
+            savedLaps: 2,
+            onExit: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Terminaste P2'), findsOneWidget);
+    final best = tester.widget<Text>(find.text('0:55.850'));
+    expect(best.style?.color, timingPurple);
+    expect(
+      tester.widget<Text>(find.text('0:57.350')).style?.color,
+      isNot(timingPurple),
+    );
+    expect(find.text('Abandono'), findsOneWidget);
+    final mine = tester.widget<TimingRow>(
+      find.ancestor(
+        of: find.text('Mateo Ríos'),
+        matching: find.byType(TimingRow),
+      ),
+    );
+    expect(mine.highlight, isTrue);
+  });
 }

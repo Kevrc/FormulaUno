@@ -702,73 +702,6 @@ class _SyncCard extends StatelessWidget {
   }
 }
 
-/// Fila de la torre de tiempos: franja con el color del equipo a la izquierda.
-class _TimingRow extends StatelessWidget {
-  const _TimingRow({
-    required this.lead,
-    required this.title,
-    required this.subtitle,
-    required this.time,
-    required this.note,
-    this.stripe = Colors.white24,
-    this.timeColor = Colors.white,
-    this.noteColor = Colors.white54,
-  });
-
-  final String lead;
-  final String title;
-  final String subtitle;
-  final String time;
-  final String note;
-  final Color stripe;
-  final Color timeColor;
-  final Color noteColor;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 4),
-    padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-    decoration: BoxDecoration(
-      color: panel,
-      border: Border(left: BorderSide(color: stripe, width: 4)),
-    ),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 40,
-          child: Text(lead, style: raceTitle.copyWith(fontSize: 17)),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text(
-                subtitle,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(time, style: timing.copyWith(fontSize: 16, color: timeColor)),
-            Text(
-              note.toUpperCase(),
-              style: TextStyle(
-                color: noteColor,
-                fontSize: 11,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
 class _Leaderboard extends StatelessWidget {
   const _Leaderboard({required this.rows});
 
@@ -788,7 +721,7 @@ class _Leaderboard extends StatelessWidget {
     return Column(
       children: [
         for (final row in rows)
-          _TimingRow(
+          TimingRow(
             lead: 'P${row.position}',
             title: driverById(row.driverId).name,
             subtitle: driverById(row.driverId).team,
@@ -822,7 +755,7 @@ class _MyLaps extends StatelessWidget {
     return Column(
       children: [
         for (final lap in laps)
-          _TimingRow(
+          TimingRow(
             lead: '',
             title: driverById(lap.driverId).name,
             subtitle: driverById(lap.driverId).team,

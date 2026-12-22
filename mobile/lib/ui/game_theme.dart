@@ -157,3 +157,75 @@ class _KerbPainter extends CustomPainter {
   @override
   bool shouldRepaint(_KerbPainter old) => false;
 }
+
+/// Fila de la torre de tiempos: franja con el color del equipo a la izquierda.
+class TimingRow extends StatelessWidget {
+  const TimingRow({
+    super.key,
+    required this.lead,
+    required this.title,
+    required this.subtitle,
+    required this.time,
+    required this.note,
+    this.stripe = Colors.white24,
+    this.timeColor = Colors.white,
+    this.noteColor = Colors.white54,
+    this.highlight = false,
+  });
+
+  final String lead;
+  final String title;
+  final String subtitle;
+  final String time;
+  final String note;
+  final Color stripe;
+  final Color timeColor;
+  final Color noteColor;
+
+  /// La fila del jugador, teñida de rojo.
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 4),
+    padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+    decoration: BoxDecoration(
+      color: highlight ? const Color(0x40E10600) : panel,
+      border: Border(left: BorderSide(color: stripe, width: 4)),
+    ),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 40,
+          child: Text(lead, style: raceTitle.copyWith(fontSize: 17)),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                subtitle,
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(time, style: timing.copyWith(fontSize: 16, color: timeColor)),
+            Text(
+              note.toUpperCase(),
+              style: TextStyle(
+                color: noteColor,
+                fontSize: 11,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}

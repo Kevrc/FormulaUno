@@ -333,6 +333,10 @@ class RaceResults extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = results.indexWhere((r) => r.id == playerId);
     final retired = results[me].retired;
+    final fastest = results
+        .map((r) => r.bestLapMs)
+        .whereType<int>()
+        .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
     return ColoredBox(
       color: Colors.black54,
       child: Center(
@@ -356,19 +360,27 @@ class RaceResults extends StatelessWidget {
                     child: ListView(
                       children: [
                         for (final (i, r) in results.indexed)
-                          ListTile(
-                            dense: true,
-                            selected: r.id == playerId,
-                            leading: Text('P${i + 1}'),
-                            title: Text(driverById(r.id).name),
-                            subtitle: Text(driverById(r.id).team),
-                            trailing: Text(
-                              r.retired
-                                  ? 'Abandono'
-                                  : r.bestLapMs == null
-                                  ? '${r.lapsCompleted} v. · sin vuelta válida'
-                                  : '${r.lapsCompleted} v. · ${formatLapMs(r.bestLapMs!)}',
-                            ),
+                          TimingRow(
+                            lead: 'P${i + 1}',
+                            title: driverById(r.id).name,
+                            subtitle: driverById(r.id).team,
+                            stripe:
+                                teamColors[driverById(r.id).team] ??
+                                Colors.grey,
+                            highlight: r.id == playerId,
+                            time: r.retired
+                                ? 'Abandono'
+                                : r.bestLapMs == null
+                                ? '--:--.---'
+                                : formatLapMs(r.bestLapMs!),
+                            // morado = vuelta rápida de la carrera
+                            timeColor:
+                                r.bestLapMs != null && r.bestLapMs == fastest
+                                ? timingPurple
+                                : Colors.white,
+                            note: r.bestLapMs == null && !r.retired
+                                ? '${r.lapsCompleted} v. · sin vuelta válida'
+                                : '${r.lapsCompleted} v.',
                           ),
                       ],
                     ),
