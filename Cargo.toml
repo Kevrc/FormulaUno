@@ -1,0 +1,5 @@
+# Workspace: hoy solo contiene la API, pero deja sitio para más crates (p. ej. separar
+# `business` en su propio crate sin axum ni sqlx en sus dependencias).
+[workspace]
+members = ["backend"]
+resolver = "3"
