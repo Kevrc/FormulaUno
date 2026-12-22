@@ -11,6 +11,15 @@ import { createEngineSound } from './engine_sound.js';
 const STRIDE = 7; // por coche: x, y, yaw, giro de ruedas, velocidad, derrape, flags
 const FLAG_VISIBLE = 1;
 const FLAG_WING_BROKEN = 2;
+const FLAG_GRASS = 4;
+const FLAG_GRAVEL = 8;
+// alturas del GLB de la pista: el asfalto (y los pianos) está 12 cm sobre el pasto
+const GROUND_Y = { road: 0.12, gravel: 0.05, grass: 0 };
+const GROUND_FOLLOW = 15; // 1/s: al salirse, el coche baja al pasto en ~0,1 s
+// más de ~1/16 de vuelta por fotograma y la llanta parece girar hacia atrás
+// (efecto rueda de carreta): por encima de ~30 km/h el giro visible se topa
+const MAX_SPIN_STEP = Math.PI / 8;
+const SHADOW_SIZE = { length: 6.2, width: 2.7, opacity: 0.6 };
 const TIRE_RADIUS = 0.36;
 const REAR_AXLE = -1.8;
 const REAR_TRACK = 0.8;
@@ -130,8 +139,9 @@ function makeCar(template, color) {
   const root = template.clone(true);
   let paint = null;
   const helmet = [];
+  root.add(contactShadow());
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.name === 'contact-shadow') return;
     o.castShadow = true;
     if (o.material.name === 'Pintura') {
       paint ??= Object.assign(o.material.clone(), { name: 'Pintura' });
@@ -148,10 +158,27 @@ function makeCar(template, color) {
     steer: [root.getObjectByName('Steer_FL'), root.getObjectByName('Steer_FR')],
     wing: root.getObjectByName('FrontWing'),
     spin: 0,
+    ground: GROUND_Y.road,
     speed: 0,
     slip: 0,
   };
 }
+
+/** Sombra suave pegada al suelo: sin ella el coche parece flotar sobre la pista. */
+const shadowMaterial = new THREE.MeshBasicMaterial({
+  color: 0x000000, map: softDot(), transparent: true, opacity: SHADOW_SIZE.opacity,
+  depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+});
+function contactShadow() {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SHADOW_SIZE.length, SHADOW_SIZE.width), shadowMaterial);
+  mesh.name = 'contact-shadow';
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.015;
+  return mesh;
+}
+
+const groundOf = (flags) =>
+  (flags & FLAG_GRASS ? GROUND_Y.grass : flags & FLAG_GRAVEL ? GROUND_Y.gravel : GROUND_Y.road);
 
 /** Ojos del piloto: algo por encima del centro del casco. */
 function eyeOf(template) {
@@ -174,14 +201,16 @@ function applyPoses(dt) {
     const flags = curr[o + 6];
     car.root.visible = (flags & FLAG_VISIBLE) !== 0;
     if (!car.root.visible) return;
-    car.root.position.set(lerp(prev[o], curr[o], t), 0, -lerp(prev[o + 1], curr[o + 1], t));
+    car.ground += (groundOf(flags) - car.ground) * (1 - Math.exp(-GROUND_FOLLOW * dt));
+    car.root.position.set(lerp(prev[o], curr[o], t), car.ground, -lerp(prev[o + 1], curr[o + 1], t));
     car.root.rotation.y = lerpAngle(prev[o + 2], curr[o + 2], t);
     const steer = lerp(prev[o + 3], curr[o + 3], t);
     car.steer.forEach((s) => { s.rotation.y = steer; });
     car.speed = curr[o + 4];
     car.slip = curr[o + 5];
     // el giro de las ruedas se integra aquí: a 30 Hz una rueda a fondo da más de media vuelta por pose
-    car.spin = (car.spin + (car.speed * dt) / TIRE_RADIUS) % (Math.PI * 2);
+    const spin = (car.speed * dt) / TIRE_RADIUS;
+    car.spin = (car.spin + Math.max(-MAX_SPIN_STEP, Math.min(MAX_SPIN_STEP, spin))) % (Math.PI * 2);
     car.wheels.forEach((w) => { w.rotation.z = -car.spin; });
     const broken = (flags & FLAG_WING_BROKEN) !== 0;
     if (broken && car.wing.visible) dropWing(car);
@@ -195,7 +224,7 @@ function dropWing(car) {
   const piece = car.wing.clone();
   car.wing.getWorldPosition(piece.position);
   car.wing.getWorldQuaternion(piece.quaternion);
-  piece.position.y = 0.05;
+  piece.position.y = car.ground + 0.05;
   piece.rotateY((Math.random() - 0.5) * 1.2);
   scene.add(piece);
   debris.push(piece);
@@ -337,7 +366,8 @@ function Particles(max, { color, size, additive, map, alpha = 1 }) {
         vel[i * 3 + k] *= drag;
         pos[i * 3 + k] += vel[i * 3 + k] * dt;
       }
-      if (pos[i * 3 + 1] < 0.02) { pos[i * 3 + 1] = 0.02; vel[i * 3 + 1] *= -0.3; }
+      const floor = GROUND_Y.road + 0.02;
+      if (pos[i * 3 + 1] < floor) { pos[i * 3 + 1] = floor; vel[i * 3 + 1] *= -0.3; }
       col.set([base.r, base.g, base.b, alpha * Math.max(0, life[i] / ttl[i])], i * 4);
     }
     geometry.attributes.position.needsUpdate = true;

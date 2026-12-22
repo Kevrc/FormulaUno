@@ -53,6 +53,7 @@ class CarSnapshot {
     required this.slip,
     required this.wingBroken,
     required this.visible,
+    this.surface = Surface.asphalt,
   });
 
   final String id;
@@ -65,6 +66,9 @@ class CarSnapshot {
   final double slip;
   final bool wingBroken;
   final bool visible;
+
+  /// Sobre qué va: el render apoya el coche a la altura de esa superficie.
+  final Surface surface;
 }
 
 class PlayerHud {
@@ -251,6 +255,7 @@ class RaceSession {
             slip: c.slip,
             wingBroken: c.damage.wingBroken,
             visible: !c.removed,
+            surface: c.surface,
           ),
       ],
       player: PlayerHud(

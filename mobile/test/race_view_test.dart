@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:formula_uno/data/game_asset_server.dart';
 import 'package:formula_uno/domain/damage.dart';
+import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
 import 'package:formula_uno/logic/race_simulation.dart';
 import 'package:formula_uno/ui/race_view_3d.dart';
@@ -34,10 +35,10 @@ Future<(int, String?, String)> _get(Uri uri) async {
   }
 }
 
-RaceSnapshot _snapshot() => const RaceSnapshot(
+RaceSnapshot _snapshot({Surface surface = Surface.asphalt}) => RaceSnapshot(
   phase: RacePhase.racing,
   lightsOn: 0,
-  order: ['a'],
+  order: const ['a'],
   cars: [
     CarSnapshot(
       id: 'a',
@@ -50,9 +51,10 @@ RaceSnapshot _snapshot() => const RaceSnapshot(
       slip: 3,
       wingBroken: true,
       visible: true,
+      surface: surface,
     ),
   ],
-  player: PlayerHud(
+  player: const PlayerHud(
     position: 1,
     lap: 1,
     currentLapMs: 0,
@@ -142,6 +144,14 @@ void main() {
       await view.ready;
       view.frame(_snapshot());
       expect(sent.single, 'F1.frame([1.23,-5.00,0.500,-0.100,42.3,3.0,3])');
+    });
+
+    test('dice si el coche va por pasto o grava para apoyarlo más bajo', () {
+      view.onMessage('{"type":"ready"}');
+      view.frame(_snapshot(surface: Surface.grass));
+      view.frame(_snapshot(surface: Surface.gravel));
+      view.frame(_snapshot(surface: Surface.kerb));
+      expect(sent.map((js) => js.split(',').last), ['7])', '11])', '3])']);
     });
 
     test('choques y cámara', () {

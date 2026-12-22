@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:formula_uno/data/game_asset_server.dart';
+import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
 import 'package:formula_uno/logic/race_simulation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -89,7 +90,7 @@ class RaceViewController {
         c.steer.toStringAsFixed(3),
         c.speed.toStringAsFixed(1),
         c.slip.toStringAsFixed(1),
-        (c.visible ? 1 : 0) | (c.wingBroken ? 2 : 0),
+        (c.visible ? 1 : 0) | (c.wingBroken ? 2 : 0) | _groundFlag(c.surface),
       ],
     ];
     _send('F1.frame([${values.join(',')}])');
@@ -109,6 +110,13 @@ class RaceViewController {
 
   // shortcut: un error de JavaScript en una pose se ignora; la siguiente la corrige.
   void _send(String js) => _run?.call(js).ignore();
+
+  /// render.js: 4 = pasto, 8 = grava (más bajos que el asfalto y los pianos).
+  static int _groundFlag(Surface s) => switch (s) {
+    Surface.grass => 4,
+    Surface.gravel => 8,
+    Surface.asphalt || Surface.kerb => 0,
+  };
 
   static String _hex(Color c) =>
       '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
