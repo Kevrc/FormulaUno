@@ -312,3 +312,67 @@ def stills(scene, root, track, out_dir: Path, track_id, hero: bool):
         cam.data.dof.aperture_fstop = 5.6
         scene.render.filepath = str(out_dir / f"{track_id}_{name}.png")
         bpy.ops.render.render(write_still=True)
+
+
+# ---------------------------------------------------------------- portada
+
+# colores de equipo del catálogo de la app (lib/ui/game_theme.dart), dos coches por equipo
+TEAM_HEX = ["D7263D", "1B4DD8", "F4B400", "FF7A00", "00A19A", "7B2FF7"]
+
+
+def _linear(hex_rgb):
+    def chan(c):
+        c = int(c, 16) / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return tuple(chan(hex_rgb[i:i + 2]) for i in (0, 2, 4))
+
+
+def grid_cars(track, car_nose):
+    """Los 12 coches en la parrilla, cada uno con la pintura de su equipo."""
+    from . import car
+    cars = []
+    for k, (p, t, _, yaw) in enumerate(circuit.grid_marks(track)):
+        geo.forget("Pintura")  # cada coche, su propia pintura
+        root, _, _ = car.build()
+        paint = geo.material("Pintura", (0.5, 0.02, 0.02))
+        color = (*_linear(TEAM_HEX[(k * 5) % len(TEAM_HEX)]), 1.0)
+        paint.diffuse_color = color
+        bsdf = next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Base Color"].default_value = color
+        root.location = p - t * car_nose
+        root.rotation_euler.z = yaw
+        cars.append(root)
+    return cars
+
+
+def _sunset_behind(scene, look_dir, elevation=math.radians(3), side=0.35):
+    """Atardecer a contraluz: el sol bajo, delante de la cámara y algo a un lado."""
+    azimuth = math.atan2(look_dir.y, look_dir.x) + side  # hacia dónde está el sol
+    sky = next(n for n in scene.world.node_tree.nodes if n.type == "TEX_SKY")
+    sky.sun_elevation, sky.sun_rotation = elevation, azimuth - math.pi / 2
+    sky.sun_disc = True
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.35
+    sun = bpy.data.objects["Sol"]
+    sun.rotation_euler = (math.pi / 2 - elevation, 0, azimuth + math.pi / 2)
+    sun.data.color = (1.0, 0.62, 0.36)
+    sun.data.energy = 3.5
+
+
+def keyart(scene, track, cars, out_path: Path, samples=48, size=(1600, 960)):
+    """Portada del menú: la parrilla vista desde el asfalto, justo antes de la salida."""
+    setup(scene, samples)
+    scene.render.resolution_x, scene.render.resolution_y = size
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 86
+    pole = cars[0].location
+    _, t, l, _ = circuit.frame_at(track, -circuit.GRID_GAP)
+    _sunset_behind(scene, -t)
+    # desde el asfalto, por delante y a un lado de la pole: su morro a tres cuartos
+    # y el resto de la parrilla alejándose en diagonal
+    target = geo.empty("Apunte_portada", pole - t * 4 - l * 2.0 + Vector((0, 0, 0.35)))
+    cam = camera("Cam_portada", 35, focus=cars[0], fstop=2.8, clip_start=0.1)
+    cam.location = pole + t * 6 - l * 1.2 + Vector((0, 0, 0.55))
+    aim(cam, target)
+    scene.camera = cam
+    scene.render.filepath = str(out_path)
+    bpy.ops.render.render(write_still=True)

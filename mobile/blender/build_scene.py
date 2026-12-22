@@ -6,6 +6,7 @@ Uso (Blender 5.x, sin interfaz):
 Sin opciones   exporta mobile/assets/models/car.glb (el modelo que muestra la app).
 --game         assets del juego en mobile/assets/game/: car_game.glb y tracks/<id>.glb + <id>.json
 --preview      renders fijos en previews/ (vista general de cada circuito y planos del principal)
+--keyart       portadas del menú en mobile/assets/images/hero_<id>.jpg (parrilla con los 12 coches)
 --video        vídeo de una vuelta en previews/vuelta_andino.mp4 y la escena en previews/andino.blend
 
 El GLB lleva solo valores PBR planos, sin Draco ni texturas KTX2: model-viewer los cargaría
@@ -80,6 +81,17 @@ def main():
     only = args[args.index("--only") + 1] if "--only" in args else None
     if "--game" in args:
         export_game(only)
+        return
+    if "--keyart" in args:
+        for seed, track_id in enumerate(circuit.LAYOUTS):
+            if only and track_id != only:
+                continue
+            reset_scene()
+            track = circuit.build(track_id, seed)
+            cars = render.grid_cars(track, game_export.CAR_NOSE)
+            render.lookdev()
+            render.keyart(bpy.context.scene, track, cars, OUT_DIR.parent / "images" / f"hero_{track_id}.jpg",
+                          samples=int(args[args.index("--samples") + 1]) if "--samples" in args else 48)
         return
     if not ("--preview" in args or "--video" in args):
         export_car()

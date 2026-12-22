@@ -16,6 +16,11 @@ def reset() -> None:
     _materials.clear()
 
 
+def forget(name) -> None:
+    """La próxima material(name) crea uno nuevo (p. ej. otra pintura para otro coche)."""
+    _materials.pop(name, None)
+
+
 def material(name, color, metallic=0.0, roughness=0.5, coat=0.0, emission=0.0, alpha=1.0):
     """Principled BSDF con valores plausibles: es lo que el exportador glTF traduce a PBR."""
     if name in _materials:
