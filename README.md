@@ -2,6 +2,17 @@
 
 Campeonato ficticio de 12 pilotos en 3 circuitos. Las vueltas se ganan corriendo.
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/menu.jpg" width="180" alt="Menú: circuito, récord, garaje 3D y botón Correr carrera"><br><sub>Menú</sub></td>
+    <td align="center"><img src="docs/screenshots/garaje.jpg" width="180" alt="Garaje 3D: el monoplaza naranja de Ámbar Motorsport en la plataforma"><br><sub>Garaje 3D</sub></td>
+    <td align="center">
+      <img src="docs/screenshots/carrera.jpg" width="400" alt="Carrera: salida con 12 coches, HUD, minimapa y mandos táctiles"><br><sub>Carrera contra 11 rivales</sub><br><br>
+      <img src="docs/screenshots/resultados.jpg" width="400" alt="Resultados: tu fila resaltada y 3 vueltas válidas guardadas en el teléfono"><br><sub>Resultados</sub>
+    </td>
+  </tr>
+</table>
+
 - **App móvil (Flutter):** un juego de carreras en 3D. Corres contra 11 rivales con IA, con física, choques y daño. Cada vuelta válida tuya se guarda al instante en SQLite, aunque no haya conexión, y se sube cuando pulsas **Sincronizar**.
 - **Backend (Rust):** valida las vueltas, evita duplicados y calcula la clasificación con puntos de F1.
 
@@ -11,6 +22,7 @@ Campeonato ficticio de 12 pilotos en 3 circuitos. Las vueltas se ganan corriendo
 FormulaUno/
 ├── Cargo.toml                  workspace de cargo (miembro: backend)
 ├── docker-compose.yml          API + PostgreSQL
+├── docs/screenshots/          capturas del README, tomadas en el simulador de iOS
 ├── backend/
 │   ├── Dockerfile
 │   ├── migrations/
