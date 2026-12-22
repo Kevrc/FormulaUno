@@ -4,17 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:formula_uno/data/game_asset_server.dart';
 import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
 import 'package:formula_uno/logic/race_simulation.dart';
+import 'package:formula_uno/ui/game_web_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
-import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 enum RaceCamera { chase, cockpit }
-
-typedef JsRunner = Future<void> Function(String javascript);
 
 /// Lo que la pantalla de carrera le pide al render 3D, traducido a llamadas a
 /// `window.F1` de render.js. La vista real es un WebView; en pruebas basta con
@@ -51,7 +47,7 @@ class RaceViewController {
     final config = {
       'track': trackId,
       'cars': [
-        for (final c in colors) {'color': _hex(c)},
+        for (final c in colors) {'color': cssHex(c)},
       ],
       'player': playerIndex,
       'hz': framesPerSecond,
@@ -117,9 +113,6 @@ class RaceViewController {
     Surface.gravel => 8,
     Surface.asphalt || Surface.kerb => 0,
   };
-
-  static String _hex(Color c) =>
-      '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 }
 
 /// El WebView que dibuja la carrera con three.js. No simula nada: recibe poses.
@@ -142,47 +135,24 @@ class _RaceView3DState extends State<RaceView3D> {
   }
 
   Future<void> _open() async {
-    final GameAssetServer server;
+    final (WebViewController, Uri) opened;
     try {
-      server = await GameAssetServer.shared();
+      opened = await openGamePage(
+        path: '/index.html',
+        query: kDebugMode ? {'debug': '1'} : null,
+        channel: 'F1Bridge',
+        onMessage: widget.controller.onMessage,
+      );
     } on SocketException catch (e) {
       widget.controller.fail(e);
       return;
     }
-    final page = server.uri('/index.html', kDebugMode ? {'debug': '1'} : null);
-    final web = WebViewController.fromPlatformCreationParams(_soundParams())
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF0B0D12))
-      ..addJavaScriptChannel(
-        'F1Bridge',
-        onMessageReceived: (m) => widget.controller.onMessage(m.message),
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          // solo la página del juego: nada de enlaces a internet
-          onNavigationRequest: (r) => Uri.parse(r.url).origin == page.origin
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
-        ),
-      );
-    final platform = web.platform;
-    if (platform is AndroidWebViewController) {
-      await platform.setMediaPlaybackRequiresUserGesture(false);
-    }
+    final (web, page) = opened;
     if (!mounted) return;
     widget.controller.connect(web.runJavaScript);
     setState(() => _web = web);
     await web.loadRequest(page);
   }
-
-  /// El motor suena sin tocar la página: los toques van a los controles de
-  /// Flutter que hay encima, así que el WebView nunca recibe un gesto.
-  static PlatformWebViewControllerCreationParams _soundParams() =>
-      WebViewPlatform.instance is WebKitWebViewPlatform
-      ? WebKitWebViewControllerCreationParams(
-          mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-        )
-      : const PlatformWebViewControllerCreationParams();
 
   @override
   Widget build(BuildContext context) {

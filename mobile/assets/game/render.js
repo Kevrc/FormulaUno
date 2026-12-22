@@ -5,7 +5,7 @@
 // Coordenadas: la simulación usa el plano XY de Blender (Z arriba). El GLB se
 // exportó con Y arriba, así que three.x = sim.x y three.z = -sim.y.
 import * as THREE from './vendor/three.module.js';
-import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { loadGlb, makeCar, rollWheels, softDot } from './car.js';
 import { createEngineSound } from './engine_sound.js';
 
 const STRIDE = 7; // por coche: x, y, yaw, giro de ruedas, velocidad, derrape, flags
@@ -16,11 +16,6 @@ const FLAG_GRAVEL = 8;
 // alturas del GLB de la pista: el asfalto (y los pianos) está 12 cm sobre el pasto
 const GROUND_Y = { road: 0.12, gravel: 0.05, grass: 0 };
 const GROUND_FOLLOW = 15; // 1/s: al salirse, el coche baja al pasto en ~0,1 s
-// más de ~1/16 de vuelta por fotograma y la llanta parece girar hacia atrás
-// (efecto rueda de carreta): por encima de ~30 km/h el giro visible se topa
-const MAX_SPIN_STEP = Math.PI / 8;
-const SHADOW_SIZE = { length: 6.2, width: 2.7, opacity: 0.6 };
-const TIRE_RADIUS = 0.36;
 const REAR_AXLE = -1.8;
 const REAR_TRACK = 0.8;
 const CHASE = { back: 7.2, up: 2.3, look: 6, yawLag: 4.5 };
@@ -84,15 +79,11 @@ window.F1 = {
     try {
       player = cfg.player ?? 0;
       frameMs = 1000 / (cfg.hz ?? 30);
-      const loader = new GLTFLoader();
-      const [track, car] = await Promise.all([
-        loader.loadAsync(`tracks/${cfg.track}.glb`),
-        loader.loadAsync('car_game.glb'),
-      ]);
+      const [track, car] = await Promise.all([loadGlb(`tracks/${cfg.track}.glb`), loadGlb('car_game.glb')]);
       track.scene.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
       scene.add(track.scene);
       cockpitEye = eyeOf(car.scene);
-      cars = cfg.cars.map((c) => makeCar(car.scene, c.color));
+      cars = cfg.cars.map((c) => ({ ...makeCar(car.scene, c.color), ground: GROUND_Y.road, speed: 0, slip: 0 }));
       cars.forEach((c) => scene.add(c.root));
       startSound();
       send('ready');
@@ -136,48 +127,6 @@ window.F1 = {
   },
 };
 
-function makeCar(template, color) {
-  const root = template.clone(true);
-  let paint = null;
-  const helmet = [];
-  root.add(contactShadow());
-  root.traverse((o) => {
-    if (!o.isMesh || o.name === 'contact-shadow') return;
-    o.castShadow = true;
-    if (o.material.name === 'Pintura') {
-      paint ??= Object.assign(o.material.clone(), { name: 'Pintura' });
-      paint.color.set(color);
-      o.material = paint;
-    }
-    if (o.material.name === 'Casco' || o.material.name === 'Visera') helmet.push(o);
-  });
-  const wheel = (k) => root.getObjectByName(`Wheel_${k}`);
-  return {
-    root,
-    helmet,
-    wheels: ['FL', 'FR', 'RL', 'RR'].map(wheel),
-    steer: [root.getObjectByName('Steer_FL'), root.getObjectByName('Steer_FR')],
-    wing: root.getObjectByName('FrontWing'),
-    spin: 0,
-    ground: GROUND_Y.road,
-    speed: 0,
-    slip: 0,
-  };
-}
-
-/** Sombra suave pegada al suelo: sin ella el coche parece flotar sobre la pista. */
-const shadowMaterial = new THREE.MeshBasicMaterial({
-  color: 0x000000, map: softDot(), transparent: true, opacity: SHADOW_SIZE.opacity,
-  depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
-});
-function contactShadow() {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SHADOW_SIZE.length, SHADOW_SIZE.width), shadowMaterial);
-  mesh.name = 'contact-shadow';
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0.015;
-  return mesh;
-}
-
 const groundOf = (flags) =>
   (flags & FLAG_GRASS ? GROUND_Y.grass : flags & FLAG_GRAVEL ? GROUND_Y.gravel : GROUND_Y.road);
 
@@ -210,9 +159,7 @@ function applyPoses(dt) {
     car.speed = curr[o + 4];
     car.slip = curr[o + 5];
     // el giro de las ruedas se integra aquí: a 30 Hz una rueda a fondo da más de media vuelta por pose
-    const spin = (car.speed * dt) / TIRE_RADIUS;
-    car.spin = (car.spin + Math.max(-MAX_SPIN_STEP, Math.min(MAX_SPIN_STEP, spin))) % (Math.PI * 2);
-    car.wheels.forEach((w) => { w.rotation.z = -car.spin; });
+    rollWheels(car, car.speed * dt);
     const broken = (flags & FLAG_WING_BROKEN) !== 0;
     if (broken && car.wing.visible) dropWing(car);
     car.wing.visible = !broken;
@@ -386,17 +333,6 @@ function verticalGradient(stops) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function softDot() {
-  const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
 }
 
 function addFpsLabel() {
