@@ -32,7 +32,7 @@ FormulaUno/
     ├── pubspec.yaml
     ├── assets/models/car.glb   monoplaza 3D del garaje, hecho en Blender
     ├── assets/images/          car.png (si el 3D no carga) y las portadas hero_<circuito>.jpg
-    ├── assets/game/            el juego en 3D: index.html + render.js, three.js r188 (vendor/),
+    ├── assets/game/            el juego en 3D: index.html + render.js + engine_sound.js, three.js r188 (vendor/),
     │                           car_game.glb y tracks/<id>.glb + <id>.json (todo generado en Blender)
     ├── blender/                script que genera los GLB, el JSON de cada circuito, las portadas y el vídeo
     ├── lib/
@@ -121,6 +121,8 @@ flutter test
    - Un golpe fuerte rompe el alerón (menos agarre) o el motor (menos velocidad punta). Con el motor destrozado abandonas.
 6. Una vuelta es **válida** si pasas los 12 puntos de control en orden sin salirte de la pista. Cada vuelta válida se guarda **en ese momento** en el teléfono como `pendiente`, así que no se pierde aunque abandones o se cierre la app.
 7. De vuelta en el menú, pulsa **Sincronizar** cuando haya red. La clasificación muestra las vueltas pendientes marcadas como `provisional`, junto con el número de pendientes y la fecha del último sync.
+
+**Sonido.** El motor se sintetiza con WebAudio dentro del WebView, sin archivos de audio. Es un ciclo de explosiones de un V6 que se reproduce más rápido o más lento según las rpm de 8 marchas simuladas. Al soltar el gas petardea, y los choques cercanos suenan. El WebView se crea sin exigir un toque para reproducir audio, porque los toques van a los mandos de Flutter que hay encima.
 
 **Piloto automático, solo para pruebas y demos.** Con `--dart-define=AUTOPILOT=true` la IA conduce tu coche. Así se grabó el vídeo y se probó la carrera en el simulador sin dedos. En un build *release* no existe (`!kReleaseMode`).
 
@@ -352,3 +354,4 @@ El vídeo `demo/formula_uno_demo.mp4` (3 min, no se versiona) muestra ese recorr
 - Cerrar y reabrir la app con vueltas del juego pendientes. Se comprobó con la versión anterior, y la vuelta del juego se guarda por el mismo `LapStore`.
 - Cómo se siente manejar con los dedos en un teléfono real: en el simulador las carreras se corrieron con el piloto automático.
 - Un build *release* en un teléfono físico.
+- El sonido con el interruptor de silencio de un iPhone real (iOS puede silenciar WebAudio) y en Android, donde está puesto `setMediaPlaybackRequiresUserGesture(false)` pero no se ejecutó. En el simulador iOS el audio arranca solo (`audio running`).

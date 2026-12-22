@@ -6,6 +6,7 @@
 // exportó con Y arriba, así que three.x = sim.x y three.z = -sim.y.
 import * as THREE from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { createEngineSound } from './engine_sound.js';
 
 const STRIDE = 7; // por coche: x, y, yaw, giro de ruedas, velocidad, derrape, flags
 const FLAG_VISIBLE = 1;
@@ -17,6 +18,9 @@ const CHASE = { back: 7.2, up: 2.3, look: 6, yawLag: 4.5 };
 const SMOKE_SLIP = 3; // m/s de deslizamiento lateral a partir de los que sale humo
 const SMOKE_RANGE = 140; // m: más lejos no se ve y solo gasta
 const MAX_DEBRIS = 12;
+const STALE_MS = 300; // sin poses nuevas en este tiempo (pausa, fin) el motor se calla
+const CRASH_HEARING = 80; // m: choques más lejos del jugador no se oyen
+const LOUDEST_CRASH = 20000; // N·s
 const query = new URLSearchParams(location.search);
 
 /** Mensajes a Dart (el canal solo existe dentro de la app). */
@@ -61,6 +65,9 @@ let cameraYaw = null;
 let shake = 0;
 let cockpitEye = new THREE.Vector3(-0.4, 1.0, 0);
 const debris = [];
+let audio = null;
+let engine = null;
+let accel = 0;
 
 window.F1 = {
   /** Carga pista y coches. cfg: { track, cars: [{ color }], player, hz } */
@@ -78,6 +85,7 @@ window.F1 = {
       cockpitEye = eyeOf(car.scene);
       cars = cfg.cars.map((c) => makeCar(car.scene, c.color));
       cars.forEach((c) => scene.add(c.root));
+      startSound();
       send('ready');
     } catch (e) {
       send('error', { message: String(e?.message ?? e) });
@@ -87,6 +95,9 @@ window.F1 = {
 
   /** Poses de la simulación: [x, y, yaw, steer, speed, slip, flags] × coches. */
   frame(data) {
+    // las poses salen de la simulación a ritmo fijo: la aceleración se mide en tiempo de simulación
+    const speed = (d) => d[player * STRIDE + 4];
+    if (curr) accel = (speed(data) - speed(curr)) / (frameMs / 1000);
     prev = curr ?? data;
     curr = data;
     currAt = performance.now();
@@ -101,7 +112,11 @@ window.F1 = {
       sparks.spawn(x, 0.4, -y, Math.cos(a) * v, 2 + Math.random() * 5, Math.sin(a) * v, 0.3 + Math.random() * 0.5);
     }
     const me = cars[player]?.root.position;
-    if (me && me.distanceTo(new THREE.Vector3(x, 0, -y)) < 15) shake = Math.min(0.8, shake + impulse / 25000);
+    if (!me) return;
+    const distance = me.distanceTo(new THREE.Vector3(x, 0, -y));
+    if (distance < 15) shake = Math.min(0.8, shake + impulse / 25000);
+    const loudness = Math.min(1, impulse / LOUDEST_CRASH) * Math.max(0, 1 - distance / CRASH_HEARING);
+    if (loudness > 0.02) engine?.crash(loudness);
   },
 
   camera(mode) {
@@ -244,6 +259,9 @@ renderer.setAnimationLoop(() => {
     updateCamera(dt);
     emitSmoke();
   }
+  const me = cars[player];
+  const fresh = curr !== null && performance.now() - currAt < STALE_MS;
+  engine?.update(me?.speed ?? 0, accel, fresh && me?.root.visible === true);
   sparks.update(dt, -9.8, 0.98);
   smoke.update(dt, 0.4, 0.96);
   renderer.render(scene, camera);
@@ -257,9 +275,27 @@ function countFps() {
   const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
   fpsFrames = 0;
   fpsSince = now;
-  if (fpsLabel) fpsLabel.textContent = `${fps} FPS`;
-  send('fps', { fps });
+  if (fpsLabel) {
+    const gear = engine ? ` · ${engine.state.gear}ª ${Math.round(engine.state.rpm)} rpm` : '';
+    fpsLabel.textContent = `${fps} FPS · audio ${audio?.state ?? 'no'}${gear}`;
+  }
+  send('fps', { fps, audio: audio?.state ?? 'no' });
 }
+
+/** El sonido es opcional: si WebAudio falta o falla, la carrera sigue en silencio (el FPS dice "audio no"). */
+function startSound() {
+  try {
+    audio = new (window.AudioContext ?? window.webkitAudioContext)();
+    engine = createEngineSound(audio);
+    audio.resume().catch(() => {});
+  } catch {
+    audio = null;
+    engine = null;
+  }
+}
+
+// en la app el WebView puede sonar sin toque; en un navegador (modo ?demo) hace falta un clic
+addEventListener('pointerdown', () => audio?.resume().catch(() => {}));
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);

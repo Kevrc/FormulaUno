@@ -8,8 +8,8 @@ import 'package:formula_uno/data/game_asset_server.dart';
 import 'package:formula_uno/logic/race_session.dart';
 import 'package:formula_uno/logic/race_simulation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-
-/// Colores de cada equipo del catálogo para pintar los coches.
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 enum RaceCamera { chase, cockpit }
 
@@ -142,7 +142,7 @@ class _RaceView3DState extends State<RaceView3D> {
       return;
     }
     final page = server.uri('/index.html', kDebugMode ? {'debug': '1'} : null);
-    final web = WebViewController()
+    final web = WebViewController.fromPlatformCreationParams(_soundParams())
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF0B0D12))
       ..addJavaScriptChannel(
@@ -157,11 +157,24 @@ class _RaceView3DState extends State<RaceView3D> {
               : NavigationDecision.prevent,
         ),
       );
+    final platform = web.platform;
+    if (platform is AndroidWebViewController) {
+      await platform.setMediaPlaybackRequiresUserGesture(false);
+    }
     if (!mounted) return;
     widget.controller.connect(web.runJavaScript);
     setState(() => _web = web);
     await web.loadRequest(page);
   }
+
+  /// El motor suena sin tocar la página: los toques van a los controles de
+  /// Flutter que hay encima, así que el WebView nunca recibe un gesto.
+  static PlatformWebViewControllerCreationParams _soundParams() =>
+      WebViewPlatform.instance is WebKitWebViewPlatform
+      ? WebKitWebViewControllerCreationParams(
+          mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+        )
+      : const PlatformWebViewControllerCreationParams();
 
   @override
   Widget build(BuildContext context) {
