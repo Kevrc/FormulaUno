@@ -1,11 +1,7 @@
-import 'dart:async';
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 import 'package:formula_uno/data/lap_store.dart';
 import 'package:formula_uno/data/race_api.dart';
 import 'package:formula_uno/domain/catalog.dart';
-import 'package:formula_uno/domain/lap_simulator.dart';
 import 'package:formula_uno/domain/leaderboard_merge.dart';
 import 'package:formula_uno/domain/models.dart';
 import 'package:formula_uno/logic/sync_service.dart';
@@ -17,25 +13,16 @@ class RaceController extends ChangeNotifier {
   RaceController({
     required this._store,
     required SyncService syncService,
-    Random? random,
     this._clock = DateTime.now,
-  }) : _sync = syncService,
-       _random = random ?? Random();
-
-  static const _tick = Duration(milliseconds: 50);
+  }) : _sync = syncService;
 
   final LapStore _store;
   final SyncService _sync;
-  final Random _random;
   final DateTime Function() _clock;
-  final _stopwatch = Stopwatch();
-  Timer? _ticker;
   bool _disposed = false;
 
   Driver driver = drivers.first;
   Track track = tracks.first;
-  bool running = false;
-  int displayMs = 0;
   bool syncing = false;
   String? message;
   List<BoardRow> board = const [];
@@ -64,41 +51,22 @@ class RaceController extends ChangeNotifier {
     await refresh();
   }
 
-  /// Vuelta simulada de 8 s; al terminar se guarda al instante como `pending`.
-  void startLap() {
-    if (running) return;
-    final lapMs = randomLapMs(_random);
-    final lapDriver = driver;
-    final lapTrack = track;
-    running = true;
-    message = null;
-    _stopwatch
-      ..reset()
-      ..start();
-    _ticker = Timer.periodic(_tick, (_) {
-      displayMs = displayedLapMs(_stopwatch.elapsed, lapMs);
-      if (_stopwatch.elapsed >= simulatedLapDuration) {
-        unawaited(_finishLap(lapDriver, lapTrack, lapMs));
-      }
-      _notify();
-    });
-    _notify();
-  }
-
-  Future<void> _finishLap(Driver lapDriver, Track lapTrack, int lapMs) async {
-    _ticker?.cancel();
-    _stopwatch.stop();
+  /// Una vuelta válida del juego: se guarda al instante como `pending`, igual
+  /// que cualquier vuelta. Si la app se cierra a mitad de carrera, ya está en SQLite.
+  Future<void> recordLap({
+    required Driver driver,
+    required Track track,
+    required int lapMs,
+  }) async {
     await _store.insertLap(
       LocalLap(
         id: const Uuid().v4(),
-        driverId: lapDriver.id,
-        trackId: lapTrack.id,
+        driverId: driver.id,
+        trackId: track.id,
         lapMs: lapMs,
         recordedAt: _clock().toUtc().toIso8601String(),
       ),
     );
-    running = false;
-    displayMs = lapMs;
     message =
         'Vuelta guardada en el teléfono: ${formatLapMs(lapMs)} (pendiente de sincronizar)';
     await refresh();
@@ -133,7 +101,6 @@ class RaceController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _ticker?.cancel();
     super.dispose();
   }
 }

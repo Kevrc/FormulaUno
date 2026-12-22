@@ -1,9 +1,7 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:formula_uno/domain/catalog.dart';
-import 'package:formula_uno/domain/lap_simulator.dart';
 import 'package:formula_uno/domain/leaderboard_merge.dart';
 import 'package:formula_uno/domain/models.dart';
 
@@ -85,20 +83,7 @@ void main() {
     });
   });
 
-  group('simulación de vuelta', () {
-    test('el tiempo aleatorio queda entre 60 000 y 95 000 ms', () {
-      final random = Random(7);
-      final times = List.generate(5000, (_) => randomLapMs(random));
-
-      expect(times.every((t) => t >= 60000 && t <= 95000), isTrue);
-    });
-
-    test('el cronómetro acelerado llega al tiempo final a los 8 s', () {
-      expect(displayedLapMs(Duration.zero, 80000), 0);
-      expect(displayedLapMs(const Duration(seconds: 4), 80000), 40000);
-      expect(displayedLapMs(const Duration(seconds: 9), 80000), 80000);
-    });
-
+  group('formato', () {
     test('formatea milisegundos como m:ss.mmm', () {
       expect(formatLapMs(71234), '1:11.234');
       expect(formatLapMs(60005), '1:00.005');

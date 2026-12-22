@@ -3,6 +3,7 @@ import 'package:formula_uno/domain/catalog.dart';
 import 'package:formula_uno/domain/leaderboard_merge.dart';
 import 'package:formula_uno/domain/models.dart';
 import 'package:formula_uno/logic/race_controller.dart';
+import 'package:formula_uno/ui/race_screen.dart';
 
 /// Pantalla única. Solo pinta el estado de `RaceController` y le pasa los toques.
 class HomeScreen extends StatelessWidget {
@@ -28,7 +29,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 16),
             _Selectors(controller: controller),
             const SizedBox(height: 16),
-            _LapCard(controller: controller),
+            _RaceCard(controller: controller),
             const SizedBox(height: 12),
             _SyncCard(controller: controller),
             const SizedBox(height: 16),
@@ -62,7 +63,6 @@ class _Selectors extends StatelessWidget {
         DropdownMenu<Driver>(
           label: const Text('Piloto'),
           expandedInsets: EdgeInsets.zero,
-          enabled: !controller.running,
           initialSelection: controller.driver,
           onSelected: (d) => d == null ? null : controller.selectDriver(d),
           dropdownMenuEntries: [
@@ -74,7 +74,6 @@ class _Selectors extends StatelessWidget {
         DropdownMenu<Track>(
           label: const Text('Circuito'),
           expandedInsets: EdgeInsets.zero,
-          enabled: !controller.running,
           initialSelection: controller.track,
           onSelected: (t) => t == null ? null : controller.selectTrack(t),
           dropdownMenuEntries: [
@@ -86,10 +85,27 @@ class _Selectors extends StatelessWidget {
   }
 }
 
-class _LapCard extends StatelessWidget {
-  const _LapCard({required this.controller});
+/// Abre la carrera con el piloto y el circuito elegidos. Cada vuelta válida
+/// vuelve aquí y se guarda en SQLite como `pending`.
+class _RaceCard extends StatelessWidget {
+  const _RaceCard({required this.controller});
 
   final RaceController controller;
+
+  void _race(BuildContext context) {
+    final driver = controller.driver;
+    final track = controller.track;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RaceScreen(
+          driver: driver,
+          track: track,
+          onLap: (lapMs) =>
+              controller.recordLap(driver: driver, track: track, lapMs: lapMs),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,20 +115,18 @@ class _LapCard extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              formatLapMs(controller.displayMs),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              'Carrera a 3 vueltas contra 11 rivales. Sales P10.',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Cada vuelta válida se guarda al instante en el teléfono.',
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: controller.running ? null : controller.startLap,
-              icon: const Icon(Icons.flag),
-              label: Text(
-                controller.running
-                    ? 'Vuelta en curso…'
-                    : 'Iniciar / Registrar vuelta',
-              ),
+              onPressed: () => _race(context),
+              icon: const Icon(Icons.sports_score),
+              label: const Text('Correr carrera'),
             ),
           ],
         ),
