@@ -242,6 +242,36 @@ WebView (three.js) ◀── GameAssetServer (127.0.0.1) ◀── assets/game �
 
 Los dos programas siguen la misma regla: **las dependencias apuntan hacia las reglas**. `business` en el backend y `domain` en la app no conocen a nadie, y las capas de fuera dependen de ellas. Lo que guarda datos o sale del teléfono (SQLite, HTTP, PostgreSQL) se crea solo en la raíz de composición (`main.rs` en el backend, `main.dart` en la app) y se pasa por constructor.
 
+```mermaid
+flowchart TB
+  subgraph APP["App móvil · Flutter · funciona sin red · se conecta en main.dart"]
+    UI["Interfaz · ui/<br/>pantallas, HUD, garaje, vista 3D"]
+    LOGIC["Lógica · logic/<br/>RaceController · SyncService<br/>simulación forge2d · IA"]
+    DATA["Datos · data/<br/>LapStore · RaceApi"]
+    DOMAIN["Dominio · domain/ · Dart puro<br/>tipos · catálogo · reglas de vuelta · daño<br/>mezcla de clasificación"]
+    SQLITE[("SQLite<br/>vueltas pending / synced")]
+    UI --> LOGIC --> DATA
+    UI -. "solo archivos de la app" .-> DATA
+    UI & LOGIC & DATA --> DOMAIN
+    DATA --> SQLITE
+  end
+
+  subgraph API["Backend · Rust · docker compose · se conecta en main.rs"]
+    PRES["Presentación · presentation/<br/>axum · JSON · errores → HTTP"]
+    PERS["Persistencia · persistence/<br/>PgRaceRepository · sqlx"]
+    BUS["Negocio · business/<br/>RaceService · reglas · clasificación y puntos<br/>trait RaceRepository"]
+    PG[("PostgreSQL<br/>drivers · tracks · laps")]
+    PRES --> BUS
+    PERS -- "implementa el trait" --> BUS
+    PERS --> PG
+  end
+
+  DOMAIN ~~~ PRES
+  DATA == "HTTP + JSON<br/>POST /sync/batch · GET /leaderboard" ==> PRES
+```
+
+Cada flecha se lee "depende de". Las reglas quedan abajo en los dos lados (`domain` y `business`), y ninguna flecha sale de ellas. En el backend, `persistence` apunta hacia `business` porque implementa su trait: es la inversión de dependencias. La flecha punteada es la única excepción de la app: la interfaz lee archivos de la propia app, pero nunca SQLite ni HTTP.
+
 #### Backend (Rust)
 
 | Capa | Carpeta | Qué hace | Puede usar | No puede usar | Cómo se prueba |
