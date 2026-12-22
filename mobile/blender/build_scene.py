@@ -1,9 +1,10 @@
 """Genera el monoplaza para la app y, a petición, los circuitos con sus renders y el vídeo.
 
 Uso (Blender 5.x, sin interfaz):
-    blender -b --factory-startup --python build_scene.py -- [--preview] [--video] [--only andino]
+    blender -b --factory-startup --python build_scene.py -- [--game] [--preview] [--video] [--only andino]
 
 Sin opciones   exporta mobile/assets/models/car.glb (el modelo que muestra la app).
+--game         assets del juego en mobile/assets/game/: car_game.glb y tracks/<id>.glb + <id>.json
 --preview      renders fijos en previews/ (vista general de cada circuito y planos del principal)
 --video        vídeo de una vuelta en previews/vuelta_andino.mp4 y la escena en previews/andino.blend
 
@@ -19,11 +20,12 @@ import bpy
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from lib import car, circuit, geo, motion, render  # noqa: E402
+from lib import car, circuit, game_export, geo, motion, render  # noqa: E402
 
 FPS = 24
 HERO_TRACK = "andino"
 OUT_DIR = HERE.parent / "assets" / "models"
+GAME_DIR = HERE.parent / "assets" / "game"
 PREVIEW_DIR = HERE / "previews"
 
 
@@ -46,6 +48,23 @@ def export_car():
     print(f"GLB monoplaza: {path} ({path.stat().st_size // 1024} KB)")
 
 
+def export_game(only=None):
+    """Monoplaza ligero y, por circuito, el escenario (GLB) y sus datos para la simulación (JSON)."""
+    reset_scene()
+    game_export.build_car()
+    print(f"car_game.glb: {game_export.export_glb(GAME_DIR / 'car_game.glb')} KB")
+    for seed, track_id in enumerate(circuit.LAYOUTS):
+        if only and track_id != only:
+            continue
+        reset_scene()
+        track = circuit.build(track_id, seed)
+        data = game_export.track_data(track_id, track)
+        name = data["id"]
+        glb = game_export.export_glb(GAME_DIR / "tracks" / f"{name}.glb")
+        js = game_export.write_json(GAME_DIR / "tracks" / f"{name}.json", data)
+        print(f"{name}: {data['length']:.0f} m, vuelta perfecta {data['ideal_lap_s']} s, GLB {glb} KB, JSON {js} KB")
+
+
 def build_track(track_id, seed):
     reset_scene()
     bpy.context.scene.name = "Vuelta"
@@ -59,6 +78,9 @@ def build_track(track_id, seed):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     only = args[args.index("--only") + 1] if "--only" in args else None
+    if "--game" in args:
+        export_game(only)
+        return
     if not ("--preview" in args or "--video" in args):
         export_car()
         return

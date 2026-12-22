@@ -15,7 +15,8 @@ from mathutils import Vector
 
 from . import geo
 
-SCALE = 1.7  # los puntos de control se escriben pequeños; el circuito real mide ~1,1 km
+SCALE = 5.5  # puntos de control pequeños -> circuito de 3,5-3,9 km, como uno real: así una vuelta
+# perfecta del juego pasa de 50 s y nunca choca con la regla de 40 s del backend
 ROAD_WIDTH = 14.0
 STEP = 2.0  # metros entre muestras de la línea central
 HALF = ROAD_WIDTH / 2
@@ -23,6 +24,11 @@ Z_ROAD, Z_PAINT, Z_GRAVEL = 0.12, 0.15, 0.05  # capas separadas: sin parpadeo de
 PIT_AHEAD = 30  # muestras (60 m) desde la meta hasta el centro de boxes y tribuna principal
 PIT_HALF = 52  # muestras a cada lado del centro de boxes donde el muro de boxes sustituye a la barrera
 RUNOFF = 4.0  # escapatoria mínima entre el borde de pista y la barrera
+GRID_SLOTS = 12  # un hueco por piloto del catálogo
+GRID_GAP = 4  # muestras (8 m) entre coches de la parrilla, escalonados a izquierda y derecha
+GRID_LATERAL = 3.5
+KERB_WIDTH = 1.5
+PIT_WALL = HALF + 6.5  # el muro de boxes (ver _pit_complex) sustituye a la barrera
 
 LAYOUTS = {
     "andino": [(-110, -45), (-20, -50), (60, -50), (115, -35), (125, 10), (95, 45),
@@ -212,20 +218,36 @@ def _ribbon(name, track, off_a, off_b, z, mat, mask=None, colors=None):
     return geo.mesh_object(name, verts, faces, mat, colors=face_colors if colors else None)
 
 
+def kerb_mask(track):
+    """Muestras con piano a ambos lados. El juego lee esto mismo del JSON: una sola regla."""
+    return [c > 0.25 for c in track.corner]
+
+
+def gravel_sides(track):
+    """Lado (+1 izq, -1 der, 0 ninguno) con escapatoria de grava en cada muestra: el exterior de la curva."""
+    return [cs if c > 0.05 else 0 for c, cs in zip(track.corner, track.corner_side)]
+
+
+def pit_wall_sides(track):
+    """Lado del muro de boxes en cada muestra (0 si no hay): ahí la barrera queda más lejos."""
+    n = len(track.pts)
+    return [-track.outside if _in_pits(i, n) else 0 for i in range(n)]
+
+
 def _surface(track, vcol):
     _ribbon("Asfalto", track, -HALF, HALF, Z_ROAD, geo.material("Asfalto", (0.04, 0.04, 0.045), roughness=0.85))
     white = geo.material("Pintura_blanca", (0.80, 0.80, 0.80), roughness=0.5)
     _ribbon("Linea_izq", track, HALF - 0.45, HALF - 0.25, Z_PAINT, white)
     _ribbon("Linea_der", track, -HALF + 0.25, -HALF + 0.45, Z_PAINT, white)
-    kerbs = [c > 0.25 for c in track.corner]
+    kerbs = kerb_mask(track)
     stripes = [TECPRO[0] if i % 2 else TECPRO[1] for i in range(len(track.pts))]
     gravel = geo.material("Grava", (0.26, 0.22, 0.16), roughness=1.0)
+    sides = gravel_sides(track)
     for side, tag in ((1, "izq"), (-1, "der")):
-        _ribbon(f"Pianos_{tag}", track, side * HALF, side * (HALF + 1.5), Z_PAINT + 0.02, vcol,
+        _ribbon(f"Pianos_{tag}", track, side * HALF, side * (HALF + KERB_WIDTH), Z_PAINT + 0.02, vcol,
                 mask=kerbs, colors=stripes)
-        mask = [c > 0.05 and cs == side for c, cs in zip(track.corner, track.corner_side)]
-        _ribbon(f"Grava_{tag}", track, side * (HALF + 1.5), [side * (w - 1.0) for w in track.walls[side]],
-                Z_GRAVEL, gravel, mask=mask)
+        _ribbon(f"Grava_{tag}", track, side * (HALF + KERB_WIDTH), [side * (w - 1.0) for w in track.walls[side]],
+                Z_GRAVEL, gravel, mask=[g == side for g in sides])
 
 
 def _barriers(track, vcol):
@@ -275,6 +297,15 @@ def frame_at(track, i):
     return track.pts[i], t, track.lefts[i], math.atan2(t.y, t.x)
 
 
+def grid_marks(track):
+    """Línea de cada hueco de parrilla (el morro del coche se apoya en ella): pos, tangente, izq, yaw."""
+    marks = []
+    for k in range(1, GRID_SLOTS + 1):
+        p, t, l, yaw = frame_at(track, -GRID_GAP * k)
+        marks.append((p + l * (GRID_LATERAL if k % 2 else -GRID_LATERAL), t, l, yaw))
+    return marks
+
+
 def _start_line(track, vcol, batch):
     half = HALF
     p, t, l, yaw = frame_at(track, 0)
@@ -284,10 +315,8 @@ def _start_line(track, vcol, batch):
             c = p + t * (row - 0.5) * 1.0 + l * (col - (cells - 1) / 2) * (ROAD_WIDTH / cells)
             batch.box(c + Vector((0, 0, Z_PAINT)), (1.0, ROAD_WIDTH / cells, 0.02), yaw,
                       (0.8, 0.8, 0.8) if (row + col) % 2 else (0.02, 0.02, 0.02))
-    for k in range(1, 11):  # parrilla de salida escalonada, 8 m entre coches
-        gp, gt, gl, gyaw = frame_at(track, -4 * k)
-        lateral = 3.5 if k % 2 else -3.5
-        batch.box(gp + gl * lateral + Vector((0, 0, Z_PAINT)), (0.25, 4.5, 0.02), gyaw, (0.8, 0.8, 0.8))
+    for gp, gt, gl, gyaw in grid_marks(track):  # parrilla escalonada, 8 m entre coches
+        batch.box(gp + Vector((0, 0, Z_PAINT)), (0.25, 4.5, 0.02), gyaw, (0.8, 0.8, 0.8))
     # pórtico con el semáforo de salida (cinco luces rojas encendidas)
     for side in (1, -1):
         batch.box(p + l * side * (half + 2) + Vector((0, 0, 4.5)), (0.6, 0.6, 9), yaw, (0.12, 0.12, 0.13))
@@ -306,8 +335,8 @@ def _pit_complex(track, vcol, batch):
     p, t, l, yaw = frame_at(track, PIT_AHEAD)
     inner = l * -track.outside
     concrete, glass = (0.62, 0.62, 0.6), (0.06, 0.09, 0.12)
-    batch.box(p + inner * (half + 6.5) + Vector((0, 0, 0.6)), (200, 0.6, 1.2), yaw, concrete)
-    geo.box("Valla_boxes", p + inner * (half + 6.5) + Vector((0, 0, 2.7)), (200, 0.02, 3.0),
+    batch.box(p + inner * PIT_WALL + Vector((0, 0, 0.6)), (200, 0.6, 1.2), yaw, concrete)
+    geo.box("Valla_boxes", p + inner * PIT_WALL + Vector((0, 0, 2.7)), (200, 0.02, 3.0),
             geo.material("Malla_valla", (0.12, 0.12, 0.13), roughness=0.6, alpha=0.22), rot=(0, 0, yaw))
     geo.box("Pit_lane", p + inner * (half + 14) + Vector((0, 0, Z_ROAD - 0.05)), (210, 13, 0.1),
             geo.material("Asfalto", (0.04, 0.04, 0.045), roughness=0.85), rot=(0, 0, yaw))

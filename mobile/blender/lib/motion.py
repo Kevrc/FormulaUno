@@ -17,21 +17,24 @@ A_BRAKE = 4.5 * G  # frenada
 A_TRACTION = 10.0  # aceleración media saliendo de curva
 
 
-def speed_profile(track):
-    """Velocidad por muestra: límite de curva, luego pasadas de aceleración y de frenada (bucle)."""
+def speed_profile(track, v_max=V_MAX, a_lat=A_LATERAL, a_brake=A_BRAKE, a_traction=A_TRACTION):
+    """Velocidad por muestra: límite de curva, luego pasadas de aceleración y de frenada (bucle).
+
+    Los límites por defecto son los de un F1 real (vídeo); el juego pasa los de su coche.
+    """
     n = len(track.pts)
-    v = [min(V_MAX, math.sqrt(A_LATERAL / max(abs(k), 1e-6))) for k in track.kappa]
+    v = [min(v_max, math.sqrt(a_lat / max(abs(k), 1e-6))) for k in track.kappa]
     for _ in range(2):  # dos vueltas para que el bucle cerrado converja
         for i in range(n):
-            v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * A_TRACTION * circuit.STEP))
+            v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * a_traction * circuit.STEP))
         for i in reversed(range(n)):
-            v[i] = min(v[i], math.sqrt(v[(i + 1) % n] ** 2 + 2 * A_BRAKE * circuit.STEP))
+            v[i] = min(v[i], math.sqrt(v[(i + 1) % n] ** 2 + 2 * a_brake * circuit.STEP))
     return v
 
 
-def lap_times(track):
+def lap_times(track, **limits):
     """Instante (s) en que el coche pasa por cada muestra, y el tiempo total de vuelta."""
-    v = speed_profile(track)
+    v = speed_profile(track, **limits)
     n = len(v)
     times, t = [], 0.0
     for i in range(n):
