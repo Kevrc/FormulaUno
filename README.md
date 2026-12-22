@@ -88,7 +88,7 @@ Elige la línea según dónde corra la app:
 |---|---|---|
 | Emulador Android | `flutter run` | `10.0.2.2` es el PC visto desde el emulador (es el valor por defecto) |
 | Simulador iOS | `flutter run --dart-define=API_URL=http://localhost:8080` | El simulador comparte la red del Mac |
-| Teléfono físico | `flutter run --dart-define=API_URL=http://192.168.1.50:8080` | Usa la IP de tu PC en la Wi-Fi (`ipconfig getifaddr en0` en macOS). El teléfono debe estar en la misma red y el firewall debe dejar pasar el puerto 8080 |
+| Teléfono físico | `flutter run --release --dart-define=API_URL=http://NOMBRE-DE-TU-MAC.local:8080` | El nombre sale de `scutil --get LocalHostName`. A diferencia de la IP, no cambia si el Mac cambia de red. El teléfono debe estar en la misma Wi-Fi y el firewall debe dejar pasar el puerto; iOS pide permiso de red local la primera vez. Si la red no resuelve nombres `.local`, usa la IP (`ipconfig getifaddr en0`). En iPhone hace falta `--release`: un build de depuración no abre sin Xcode conectado |
 
 Si levantaste la API con `API_PORT=8088`, cambia también el puerto en `API_URL`.
 
