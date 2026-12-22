@@ -43,7 +43,7 @@ FormulaUno/
     │   │                       y GameAssetServer (sirve assets/game al WebView en 127.0.0.1)
     │   ├── logic/              SyncService, RaceController, simulación forge2d, IA y RaceSession
     │   └── ui/                 menú, pantalla de carrera (HUD, mandos, semáforo), vista 3D y tema
-    └── test/                   sync con HTTP simulado, dominio, simulación, pantallas y garaje 3D
+    └── test/                   capas, sync con HTTP simulado, dominio, simulación, pantallas y garaje 3D
 ```
 
 ## Arrancar el backend
@@ -219,6 +219,57 @@ Los GLB usan materiales PBR planos, sin Draco ni texturas KTX2. Así three.js no
 
 ## Arquitectura de la solución
 
+### Vista general
+
+Son dos programas y un generador de assets. El teléfono funciona sin red, y el servidor es la fuente de verdad del campeonato.
+
+```
+TELÉFONO · Flutter, funciona sin red                        SERVIDOR · docker compose
+
+ui ─▶ logic ─▶ data ─┬─ LapStore ──────▶ SQLite
+                     │
+                     └─ RaceApi ─── HTTP + JSON ───▶ API Rust (axum) ──▶ PostgreSQL
+                                    /sync/batch      tres capas          sin puerto público
+                                    /leaderboard
+WebView (three.js) ◀── GameAssetServer (127.0.0.1) ◀── assets/game ◀── Blender (build_scene.py)
+                                                       GLB + JSON      se corre antes de compilar
+```
+
+- La API tiene cuatro rutas. La app usa `POST /sync/batch` y `GET /leaderboard`. `POST /laps` registra una sola vuelta (con curl u otro cliente), y `GET /health` dice si la API está viva.
+- Blender no corre en el teléfono: genera los GLB y el JSON de cada circuito una vez, y la app los lleva empaquetados en `assets/game`.
+
+### Separación por capas
+
+Los dos programas siguen la misma regla: **cada capa conoce solo a las de abajo, y las piezas se conectan en un único sitio**, la raíz de composición (`main.rs` en el backend, `main.dart` en la app). Ninguna otra parte del código crea sus propias dependencias.
+
+#### Backend (Rust)
+
+| Capa | Carpeta | Qué hace | Puede usar | No puede usar | Cómo se prueba |
+|---|---|---|---|---|---|
+| **Presentación** | `presentation/` | Rutas axum. Convierte JSON en modelo y errores del negocio en códigos HTTP | `business` | `sqlx`, `persistence` | Contrato HTTP (`presentation/tests.rs`), con el repositorio en memoria |
+| **Negocio** | `business/` | Reglas del campeonato, idempotencia, clasificación y puntos. Define el trait `RaceRepository` con lo que necesita guardar y leer | solo `std`, `chrono` y `uuid` | `axum`, `sqlx` y las otras capas | Reglas (`business/tests.rs`) con `memory.rs`, un `RaceRepository` en memoria que solo existe en pruebas (`#[cfg(test)]`) |
+| **Persistencia** | `persistence/` | `PgRaceRepository`: implementa el trait con sqlx, aplica las migraciones e inserta con `ON CONFLICT (id) DO NOTHING` | `business` (el trait y el modelo) | `axum`, `presentation` | Con curl contra PostgreSQL real (ver Criterios de aceptación) |
+| Raíz de composición | `main.rs` | Lee `DATABASE_URL`, crea `PgRaceRepository`, lo pasa a `RaceService` y el servicio al router | las tres | — | — |
+
+- `RaceService<R: RaceRepository>` recibe el repositorio por genérico. Con PostgreSQL en producción y `memory.rs` en pruebas, el negocio no cambia ni una línea.
+- La frontera más importante la vigila una prueba: `negocio_no_depende_del_framework_web_ni_del_driver_de_base_de_datos` (`business/tests.rs`) falla si algún archivo de `business/` menciona `axum` o `sqlx`. Que `presentation` no use `sqlx` y `persistence` no use `axum` se cuida en revisión.
+
+#### App móvil (Flutter)
+
+| Capa | Carpeta | Qué hace | Puede usar | No puede usar | Cómo se prueba |
+|---|---|---|---|---|---|
+| **Dominio** | `domain/` | Tipos, catálogo de pilotos y circuitos, reglas de vuelta, posiciones, daño y mezcla de clasificación | solo `dart:` | Flutter, paquetes externos y las otras capas | `domain_test.dart`, `game_domain_test.dart` |
+| **Datos** | `data/` | `LapStore` (el único que escribe SQL), `openLocalDatabase` (crea el esquema), `RaceApi` (el único que hace HTTP), y `loadTrackAsset` y `GameAssetServer` (archivos empaquetados en la app) | `domain`, sqflite, http, `flutter/services` | `logic`, `ui` | `sync_service_test.dart`: HTTP simulado y SQLite real (ffi) |
+| **Lógica** | `logic/` | `RaceController` (el estado de la pantalla, un `ChangeNotifier`), `SyncService`, `RaceSimulation` (forge2d), `AiDriver` y `RaceSession` | `domain`, `data`, `flutter/foundation` | widgets y `ui` | `race_controller_test.dart`, `race_simulation_test.dart` |
+| **Interfaz** | `ui/` | Menú, garaje, pantalla de carrera, HUD, mandos y vista 3D. Lee el estado de `RaceController` y llama a sus métodos | `logic` y `domain`; de `data`, solo los lectores de archivos de la app | `LapStore`, `local_database.dart`, `RaceApi`, sqflite, http | `home_screen_test.dart`, `race_screen_test.dart`, `garage_view_test.dart`, `race_view_test.dart` |
+| Raíz de composición | `main.dart` | Abre SQLite y crea `LapStore`, `RaceApi`, `SyncService` y `RaceController`, que pasa a `HomeScreen` | todas | — | — |
+
+- Las piezas se pasan por constructor. `HomeScreen` recibe el `RaceController` y la función `garage`, que construye el garaje 3D. `RaceScreen` recibe `onLap`, que guarda la vuelta, y `viewBuilder`, que construye la vista 3D. Las pruebas los cambian por versiones falsas, sin WebView.
+- Las cuatro fronteras las vigila `test/architecture_test.dart`, que falla si una capa importa algo prohibido.
+- Dos matices, para que la tabla diga la verdad:
+  - `logic` no es Dart puro: `RaceController` usa `ChangeNotifier` de `flutter/foundation`, que no dibuja nada. Lo prohibido son los widgets.
+  - `ui` sí importa `data`, pero solo para leer archivos de la propia app (el JSON del circuito y el servidor local del 3D). SQLite y HTTP quedan fuera de su alcance.
+
 ### Backend: tres capas
 
 ```
@@ -251,8 +302,9 @@ HTTP ─▶ presentation ─────────▶ business ◀────
 ### Móvil: offline-first
 
 ```
-ui (HomeScreen, GarageView) ─▶ logic (RaceController, SyncService) ─▶ data (LapStore → SQLite, RaceApi → HTTP)
-                                         └──────────────▶ domain (tipos, catálogo, mezcla de clasificación)
+ui (HomeScreen, RaceScreen, GarageView) ─▶ logic (RaceController, SyncService) ─▶ data (LapStore → SQLite, RaceApi → HTTP)
+ └─ solo archivos de la app ─▶ data (loadTrackAsset, GameAssetServer)
+                               todas las capas ─▶ domain (tipos, catálogo, reglas, mezcla de clasificación)
 ```
 
 - **Los widgets nunca ejecutan SQL ni HTTP.** Leen el estado de `RaceController` y llaman a sus métodos.
@@ -276,7 +328,7 @@ ui (HomeScreen, GarageView) ─▶ logic (RaceController, SyncService) ─▶ da
 RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ RaceSimulation (forge2d, paso fijo 1/60 s)
      │                                            │            AiDriver × 11
      │                                            │            domain: lap_rules, race_standings, damage
-     │                                            └─ vuelta válida ─▶ RaceController.recordLap ─▶ SQLite (pending)
+     │                                            └─ vuelta válida ─▶ RaceScreen.onLap = RaceController.recordLap ─▶ SQLite (pending)
      └─ poses a 30 Hz ─────────▶ RaceView3D (WebView) ─▶ render.js ──┐
                                                                      ├─▶ car.js + three.js ◀── GameAssetServer (127.0.0.1)
 HomeScreen ──escudería elegida──▶ GarageView (WebView) ─▶ garage.js ─┘
@@ -286,6 +338,45 @@ HomeScreen ──escudería elegida──▶ GarageView (WebView) ─▶ garage.
 - Por eso la carrera se prueba entera con `flutter test`, sin pantalla y con semilla fija: una carrera solo de IA en cada circuito, choques contra muros y entre coches, y la vuelta del jugador que llega a SQLite.
 - **La vuelta del juego entra por el mismo camino que cualquier otra.** `recordLap` → SQLite `pending` → **Sincronizar** → `/sync/batch`. El backend, las reglas, la sincronización y la clasificación no cambiaron.
 - `GameAssetServer` sirve `assets/game` solo en `127.0.0.1` y solo para GET de archivos de la app. Así la carrera y el garaje del menú cargan los GLB sin red.
+
+### Recorrido de una vuelta, de punta a punta
+
+1. **Carrera (ui → logic → domain).** `RaceScreen` pasa los toques a `RaceSession`, que avanza `RaceSimulation` en pasos de 1/60 s y juzga cada vuelta con `lap_rules`.
+2. **Vuelta válida → SQLite (logic → data).** `RaceScreen` llama a `onLap`, que es `RaceController.recordLap`. Este crea un UUID v4 y `recorded_at`, y `LapStore.insertLap` guarda la fila como `pending`. No toca la red.
+3. **Sincronizar (logic → data → HTTP).** `RaceController.sync` llama a `SyncService.sync`. Este lee `LapStore.pendingLaps`, y `RaceApi.syncBatch` las manda a `POST /sync/batch` en lotes de 500 como máximo.
+4. **Servidor (presentation → business → persistence).**
+   - `presentation` valida el JSON y lo convierte en `NewLap`.
+   - `RaceService.sync_batch` aplica las reglas y la idempotencia.
+   - `PgRaceRepository` inserta con `ON CONFLICT (id) DO NOTHING`.
+   - Cada vuelta vuelve como `accepted`, `duplicate` o `rejected`.
+5. **Marcar (data).** `LapStore.applyResults` deja las aceptadas y las duplicadas como `synced`, y las rechazadas como `rejected` con su motivo.
+6. **Bajar la clasificación (data).** `RaceApi.leaderboard` pide `GET /leaderboard` de cada circuito con `updated_after`. `LapStore.saveLeaderboard` guarda la tabla y el nuevo cursor en una transacción.
+7. **Pantalla (domain → ui).** `RaceController.refresh` mezcla la tabla guardada con las vueltas locales (`mergeLeaderboard`), y `HomeScreen` se vuelve a dibujar.
+
+Si los pasos 3 a 6 fallan, la vuelta sigue `pending` en el teléfono y se reintenta en el siguiente **Sincronizar**.
+
+### Datos: una base en cada lado
+
+| | SQLite, en el teléfono | PostgreSQL, en el servidor |
+|---|---|---|
+| Tablas | `laps` (con `sync_status`: `pending`, `synced` o `rejected`, y `reject_reason`), `leaderboard_entries` (la última tabla descargada de cada circuito) y `track_sync` (el cursor `server_time` de cada circuito) | `drivers` y `tracks` (catálogo fijo, cargado por la migración) y `laps` (con `received_at` y un índice por circuito y fecha de llegada) |
+| Para qué | Es lo que muestra la app: la pantalla nunca espera a la red | Es la verdad del campeonato: de aquí sale la clasificación oficial |
+| Quién escribe | Solo `LapStore` | Solo `PgRaceRepository` |
+| Esquema | `openLocalDatabase`, al abrir la base | `backend/migrations/0001_catalogo_y_vueltas.sql`, al arrancar la API |
+
+- El `id` de cada vuelta lo genera el teléfono y es el mismo en las dos bases: es la clave de idempotencia.
+- La regla de los 40 s no se repite como `CHECK` en PostgreSQL. Es una regla del negocio y vive en un solo sitio, `business/service.rs`.
+
+### Despliegue
+
+```
+docker compose up --build
+  db    postgres:17-alpine · volumen db-data · sin "ports": solo la API la ve
+  api   backend/Dockerfile · DATABASE_URL · puerto ${API_PORT:-8080} → 8080
+        espera al healthcheck de db y aplica las migraciones al arrancar
+
+teléfono   flutter run --release --dart-define=API_URL=http://NOMBRE-DE-TU-MAC.local:8080
+```
 
 ## Decisiones tomadas (la opción más simple donde el enunciado no decía nada)
 
@@ -329,7 +420,7 @@ Backend y sync comprobados el 21/12/2026; el juego, el 22/12/2026. En macOS con 
 | `business/` no referencia `axum` ni `sqlx` | ✅ | `grep -rniE "axum\|sqlx" backend/src/business` no encuentra nada, y además lo vigila una prueba |
 | `docker compose up --build` deja la API en el puerto 8080 | ✅ con matiz | Arrancó y respondió en `API_PORT=8088`, porque en la máquina de prueba el 8080 lo usaba otro programa. El contenedor escucha en 8080 y Compose publica `${API_PORT:-8080}` |
 | Enviar dos veces el mismo lote no duplica | ✅ | Con curl contra PostgreSQL real, el segundo envío responde todo `duplicate` y `count(*) = count(distinct id)` |
-| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 56 pruebas pasan: sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú y garaje, pantalla de carrera y resultados |
+| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 61 pruebas pasan: las fronteras entre capas, sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú y garaje, pantalla de carrera y resultados |
 | Sin conexión: registrar 3 vueltas, cerrar, reabrir y verlas en la clasificación | ✅ con matiz | Con la versión anterior (vuelta simulada). Simulador iOS con la API apagada (`docker compose stop api`), porque el simulador no tiene modo avión. Detalle abajo |
 | Al reconectar y pulsar Sincronizar, las 3 pasan a `synced` y aparecen en `GET /leaderboard` | ✅ | Tras `docker compose start api` y **Sincronizar**: 3 `sincronizada`, 0 pendientes, y `GET /leaderboard?track_id=trk-andino` las devuelve con 25/18/15 puntos |
 | Garaje 3D sin red | ✅ | El garaje no usa el API: sus archivos salen de la app por `127.0.0.1`, como los de la carrera. En el simulador, cambiar de escudería hace entrar el coche nuevo. `garage_view_test.dart` comprueba qué se le pide a la página: el lado por el que entra, que un compañero de equipo no repita la animación y la pausa con el menú tapado. Si la página falla se ve `car.png` |
