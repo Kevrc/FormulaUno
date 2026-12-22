@@ -1,8 +1,8 @@
 # Fórmula Uno · 3 capas + móvil offline-first
 
-Registro de vueltas de un campeonato ficticio (12 pilotos, 3 circuitos).
+Campeonato ficticio de 12 pilotos en 3 circuitos. Las vueltas se ganan corriendo.
 
-- **App móvil (Flutter):** funciona sin conexión. Guarda cada vuelta al instante en SQLite y la sube cuando el usuario pulsa **Sincronizar**.
+- **App móvil (Flutter):** un juego de carreras en 3D. Corres contra 11 rivales con IA, con física, choques y daño. Cada vuelta válida tuya se guarda al instante en SQLite, aunque no haya conexión, y se sube cuando pulsas **Sincronizar**.
 - **Backend (Rust):** valida las vueltas, evita duplicados y calcula la clasificación con puntos de F1.
 
 ## Estructura
@@ -30,16 +30,20 @@ FormulaUno/
 │       └── presentation/       axum: rutas, DTO JSON, errores → HTTP, pruebas del contrato
 └── mobile/
     ├── pubspec.yaml
-    ├── assets/models/car.glb   monoplaza 3D hecho en Blender (va dentro de la app)
-    ├── assets/images/car.png   imagen fija si el 3D falta o no carga
-    ├── blender/                script que genera car.glb (y, aparte, renders y vídeo)
+    ├── assets/models/car.glb   monoplaza 3D del garaje, hecho en Blender
+    ├── assets/images/          car.png (si el 3D no carga) y las portadas hero_<circuito>.jpg
+    ├── assets/game/            el juego en 3D: index.html + render.js, three.js r188 (vendor/),
+    │                           car_game.glb y tracks/<id>.glb + <id>.json (todo generado en Blender)
+    ├── blender/                script que genera los GLB, el JSON de cada circuito, las portadas y el vídeo
     ├── lib/
     │   ├── main.dart           raíz de composición
-    │   ├── domain/             tipos, catálogo, mezcla de clasificación, simulación (Dart puro)
-    │   ├── data/               LapStore (SQLite) y RaceApi (HTTP): único sitio con SQL o HTTP
-    │   ├── logic/              SyncService y RaceController (estado de la pantalla)
-    │   └── ui/                 widgets: HomeScreen y CarViewer
-    └── test/                   sync con HTTP simulado, dominio y visor 3D
+    │   ├── domain/             Dart puro: tipos, catálogo, mezcla de clasificación,
+    │   │                       circuito, reglas de vuelta, posiciones y daño
+    │   ├── data/               LapStore (SQLite), RaceApi (HTTP), lector de circuitos
+    │   │                       y GameAssetServer (sirve assets/game al WebView en 127.0.0.1)
+    │   ├── logic/              SyncService, RaceController, simulación forge2d, IA y RaceSession
+    │   └── ui/                 menú, pantalla de carrera (HUD, mandos, semáforo), vista 3D y tema
+    └── test/                   sync con HTTP simulado, dominio, simulación, pantallas y visor 3D
 ```
 
 ## Arrancar el backend
@@ -103,12 +107,22 @@ flutter test
 - **Android:** `android/app/src/debug/res/xml/network_security_config.xml` permite HTTP solo en los builds de depuración. El de `src/main`, que usa el build release, solo deja `localhost`, que necesita el visor 3D para servir el GLB.
 - **iOS:** `NSAllowsLocalNetworking` permite HTTP solo hacia la red local (`localhost`, IPs, `.local`), nunca hacia dominios públicos. A diferencia de Android, esta excepción también queda en el build release: el visor 3D la necesita para `localhost`. Un API de producción debería ir por HTTPS.
 
-**Uso**
+**Cómo se juega**
 
-1. Elige piloto y circuito.
-2. Pulsa **Iniciar / Registrar vuelta**. La vuelta simulada dura 8 s, con el cronómetro acelerado.
-3. La vuelta queda guardada en el teléfono como `pendiente`.
-4. Pulsa **Sincronizar** cuando haya red. La clasificación muestra las vueltas pendientes marcadas como `provisional`, junto con el número de pendientes y la fecha del último sync.
+1. En el menú elige piloto y circuito, y pulsa **CORRER CARRERA**. La carrera se juega en horizontal y el menú en vertical.
+2. Sales P10 de 12. Cuando se apagan las 5 luces del semáforo empiezan 3 vueltas.
+3. Mandos: **◀ ▶** con el pulgar izquierdo, **ACELERAR** y **FRENAR** con el derecho. El botón de cámara cambia entre persecución y cockpit.
+4. Física:
+   - El agarre sube con la velocidad.
+   - Si te pasas, derrapas o haces un trompo.
+   - El pasto patina y la grava frena.
+5. Choques contra muros y rivales:
+   - Rebotas y el teléfono vibra.
+   - Un golpe fuerte rompe el alerón (menos agarre) o el motor (menos velocidad punta). Con el motor destrozado abandonas.
+6. Una vuelta es **válida** si pasas los 12 puntos de control en orden sin salirte de la pista. Cada vuelta válida se guarda **en ese momento** en el teléfono como `pendiente`, así que no se pierde aunque abandones o se cierre la app.
+7. De vuelta en el menú, pulsa **Sincronizar** cuando haya red. La clasificación muestra las vueltas pendientes marcadas como `provisional`, junto con el número de pendientes y la fecha del último sync.
+
+**Piloto automático, solo para pruebas y demos.** Con `--dart-define=AUTOPILOT=true` la IA conduce tu coche. Así se grabó el vídeo y se probó la carrera en el simulador sin dedos. En un build *release* no existe (`!kReleaseMode`).
 
 ## Ejemplos con curl
 
@@ -187,13 +201,25 @@ Generar el monoplaza que usa la app (`mobile/assets/models/car.glb`):
 cd mobile/blender && blender -b --factory-startup --python build_scene.py
 ```
 
+Generar los assets del juego (`mobile/assets/game/`: coche, circuitos en GLB y el JSON con trazado, muros, puntos de control, perfil de velocidad y parrilla):
+
+```bash
+cd mobile/blender && blender -b --factory-startup --python build_scene.py -- --game
+```
+
+Generar las portadas del menú (`mobile/assets/images/hero_<circuito>.jpg`, la parrilla de 12 coches al atardecer con EEVEE):
+
+```bash
+cd mobile/blender && blender -b --factory-startup --python build_scene.py -- --keyart
+```
+
 Opcional: vídeo de una vuelta y escena editable, en `mobile/blender/previews/`, que no se versiona:
 
 ```bash
 cd mobile/blender && blender -b --factory-startup --python build_scene.py -- --video --only andino
 ```
 
-El GLB usa materiales PBR planos, sin Draco ni texturas KTX2. Así `model-viewer` no tiene que bajar decodificadores de internet y el visor funciona en modo avión.
+Los GLB usan materiales PBR planos, sin Draco ni texturas KTX2. Así ni `model-viewer` ni three.js tienen que bajar decodificadores de internet, y el juego y el visor funcionan en modo avión.
 
 ## Arquitectura de la solución
 
@@ -230,12 +256,12 @@ HTTP ─▶ presentation ─────────▶ business ◀────
 
 ```
 ui (HomeScreen, CarViewer) ─▶ logic (RaceController, SyncService) ─▶ data (LapStore → SQLite, RaceApi → HTTP)
-                                         └──────────────▶ domain (tipos, catálogo, mezcla, simulación)
+                                         └──────────────▶ domain (tipos, catálogo, mezcla de clasificación)
 ```
 
 - **Los widgets nunca ejecutan SQL ni HTTP.** Leen el estado de `RaceController` y llaman a sus métodos.
 - `LapStore` es el único que escribe SQL, y `RaceApi` el único que hace HTTP.
-- **Registrar una vuelta.** Se guarda al instante en SQLite con un UUID v4 y `sync_status='pending'`. No toca la red.
+- **Registrar una vuelta.** El juego llama a `RaceController.recordLap(ms)` al cerrar cada vuelta válida. Se guarda al instante en SQLite con un UUID v4 y `sync_status='pending'`. No toca la red.
 - **La clasificación siempre se lee de SQLite.** Se mezcla la última tabla descargada con las vueltas locales no rechazadas, tomando la mejor por piloto. Si la mejor sale de una vuelta pendiente, la fila se marca `provisional`. También se incluyen las ya sincronizadas: así no desaparecen si la subida salió bien pero la descarga falló.
 - **Sincronizar** sigue estos pasos:
   1. Sube las pendientes a `/sync/batch` en lotes de 500 como máximo.
@@ -247,6 +273,21 @@ ui (HomeScreen, CarViewer) ─▶ logic (RaceController, SyncService) ─▶ dat
   - el `id` es la clave de idempotencia;
   - `recorded_at` se guarda como el texto exacto que se envió, así que el reenvío es idéntico y el servidor responde `duplicate`.
 - El botón **Sincronizar** se desactiva mientras sincroniza.
+
+### Móvil: el juego
+
+```
+RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ RaceSimulation (forge2d, paso fijo 1/60 s)
+     │                                            │            AiDriver × 11
+     │                                            │            domain: lap_rules, race_standings, damage
+     │                                            └─ vuelta válida ─▶ RaceController.recordLap ─▶ SQLite (pending)
+     └─ poses a 30 Hz ─▶ RaceView3D (WebView) ─▶ render.js + three.js  ◀── GameAssetServer (127.0.0.1)
+```
+
+- **La física y las reglas van en Dart; el WebView solo dibuja.** Recibe la posición, el giro y la velocidad de los 12 coches 30 veces por segundo e interpola entre una y otra. Si mañana three.js se cambiara por otro motor de dibujo, la simulación no se enteraría.
+- Por eso la carrera se prueba entera con `flutter test`, sin pantalla y con semilla fija: una carrera solo de IA en cada circuito, choques contra muros y entre coches, y la vuelta del jugador que llega a SQLite.
+- **La vuelta del juego entra por el mismo camino que cualquier otra.** `recordLap` → SQLite `pending` → **Sincronizar** → `/sync/batch`. El backend, las reglas, la sincronización y la clasificación no cambiaron.
+- `GameAssetServer` sirve `assets/game` solo en `127.0.0.1` y solo para GET de archivos de la app. Así el WebView carga los GLB sin red, igual que el visor del garaje.
 
 ## Decisiones tomadas (la opción más simple donde el enunciado no decía nada)
 
@@ -267,9 +308,20 @@ ui (HomeScreen, CarViewer) ─▶ logic (RaceController, SyncService) ─▶ dat
 - Cada sync descarga la clasificación de los 3 circuitos.
 - La contraseña de PostgreSQL en `docker-compose.yml` es un valor por defecto solo para desarrollo. Se cambia con `POSTGRES_PASSWORD`, y la base de datos no se publica fuera de la red de Compose.
 
+**Decisiones del juego**
+
+- **Desviación pedida del enunciado.** El enunciado dejaba fuera los controles de conducción y pedía solo simular una vuelta. Por pedido expreso, la vuelta simulada se reemplazó por un juego de carreras. Lo que el enunciado evalúa (3 capas, offline-first, sync idempotente) sigue intacto.
+- **Física 2D con forge2d (Box2D en Dart).** Los circuitos son planos, así que basta física en el plano de la pista. Un motor 3D completo solo añadiría vuelcos que nadie pidió y sería más difícil de ajustar. Además, al ser Dart puro, corre dentro de `flutter test`.
+- **three.js en un WebView, dentro de la app.** Dibuja tal cual los GLB que salen de Blender. La app ya traía WebView por el visor del garaje. three.js va copiado en `assets/game/vendor` (versión fija, licencia MIT), sin CDN, para que el juego funcione en modo avión.
+- **Circuitos a escala real (3,5–3,9 km).** Los primeros circuitos medían ~1,1 km y una vuelta perfecta duraba ~21 s. El backend rechaza toda vuelta de 40 s o menos, así que ninguna vuelta honesta se habría guardado. Se agrandaron los circuitos y no la regla. El exportador de Blender se niega a generar un circuito cuya vuelta perfecta dure menos de 50 s, y una prueba de Dart comprueba que los tres JSON de la app pasan de 45 s.
+- **Las vueltas de la IA no se guardan.** Solo se guardan las del jugador. Si no, la clasificación se llenaría de tiempos que nadie corrió.
+- **Una vuelta inválida no se guarda.** Es inválida si se salta un punto de control o se sale de la pista. Es como en la F1, y evita ganar tiempo con atajos.
+- **Menú en vertical, carrera en horizontal.** El menú se lee mejor de pie, y la carrera necesita ancho para los dos pulgares.
+- **Identidad propia** (`ui/game_theme.dart`): asfalto oscuro, rojo de carreras, títulos en cursiva gruesa y los colores de cronometraje de la F1 (morado = mejor vuelta, verde = válida, amarillo = pendiente). Sustituye al tema generado por Material.
+
 ## Criterios de aceptación: qué se comprobó
 
-Comprobado el 21/12/2026 en macOS con Docker, Rust 1.100 y Flutter 3.44, en el simulador iOS (iPhone 17).
+Backend y sync comprobados el 21/12/2026; el juego, el 22/12/2026. En macOS con Docker, Rust 1.100 y Flutter 3.44, en el simulador iOS (iPhone 17).
 
 | Criterio | Resultado | Cómo se comprobó |
 |---|---|---|
@@ -278,10 +330,12 @@ Comprobado el 21/12/2026 en macOS con Docker, Rust 1.100 y Flutter 3.44, en el s
 | `business/` no referencia `axum` ni `sqlx` | ✅ | `grep -rniE "axum\|sqlx" backend/src/business` no encuentra nada, y además lo vigila una prueba |
 | `docker compose up --build` deja la API en el puerto 8080 | ✅ con matiz | Arrancó y respondió en `API_PORT=8088`, porque en la máquina de prueba el 8080 lo usaba otro programa. El contenedor escucha en 8080 y Compose publica `${API_PORT:-8080}` |
 | Enviar dos veces el mismo lote no duplica | ✅ | Con curl contra PostgreSQL real, el segundo envío responde todo `duplicate` y `count(*) = count(distinct id)` |
-| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 16 pruebas pasan, 7 de ellas de sincronización con HTTP simulado |
-| Sin conexión: registrar 3 vueltas, cerrar, reabrir y verlas en la clasificación | ✅ con matiz | Simulador iOS con la API apagada (`docker compose stop api`), porque el simulador no tiene modo avión. Detalle abajo |
+| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 50 pruebas pasan: sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú, pantalla de carrera y resultados |
+| Sin conexión: registrar 3 vueltas, cerrar, reabrir y verlas en la clasificación | ✅ con matiz | Con la versión anterior (vuelta simulada). Simulador iOS con la API apagada (`docker compose stop api`), porque el simulador no tiene modo avión. Detalle abajo |
 | Al reconectar y pulsar Sincronizar, las 3 pasan a `synced` y aparecen en `GET /leaderboard` | ✅ | Tras `docker compose start api` y **Sincronizar**: 3 `sincronizada`, 0 pendientes, y `GET /leaderboard?track_id=trk-andino` las devuelve con 25/18/15 puntos |
 | Visor 3D sin red | ✅ | El monoplaza se ve con la API apagada. Que falte el GLB está cubierto por una prueba (`car_viewer_test.dart`) |
+| Vueltas del juego sin conexión y luego sincronizadas | ✅ | Con la API apagada se corrió una carrera en el Volcán con el piloto automático: terminó P8 con 3 vueltas válidas guardadas como pendientes. **Sincronizar** avisó "Sin conexión con el servidor" y no perdió nada. Tras `docker compose start api` y **Sincronizar**: 0 pendientes, y `GET /leaderboard?track_id=trk-volcan` da P1 `drv-01` con 57 833 ms y 25 puntos. En PostgreSQL, `count(*) = count(distinct id)` y ninguna vuelta baja de 40 s |
+| La carrera corre fluida | ✅ con matiz | 58–60 FPS con 12 coches en el simulador del Mac. No representa a un teléfono barato |
 
 **Detalle del criterio sin conexión**
 
@@ -289,8 +343,12 @@ Comprobado el 21/12/2026 en macOS con Docker, Rust 1.100 y Flutter 3.44, en el s
 2. Al pulsar **Sincronizar** apareció el aviso de que no hay conexión, y las vueltas siguieron pendientes.
 3. La app se cerró del todo (`simctl terminate`) y se volvió a abrir: las 3 vueltas seguían ahí.
 
+El vídeo `demo/formula_uno_demo.mp4` (3 min, no se versiona) muestra ese recorrido. Se grabó con `xcrun simctl io booted recordVideo` y se montó con ffmpeg: la parte central de la carrera va acelerada ×4.
+
 **Qué no se pudo comprobar**
 
 - El modo avión real de un teléfono. Para la app equivale a una conexión que falla, que es justo lo que se probó.
-- La app en Android, porque no había emulador disponible. Está configurada (`10.0.2.2`, `network_security_config` de debug y de release), pero no se ejecutó.
+- La app en Android, porque no había emulador disponible. Está configurada (`10.0.2.2`, `network_security_config` de debug y de release), pero no se ejecutó. Tampoco el juego.
+- Cerrar y reabrir la app con vueltas del juego pendientes. Se comprobó con la versión anterior, y la vuelta del juego se guarda por el mismo `LapStore`.
+- Cómo se siente manejar con los dedos en un teléfono real: en el simulador las carreras se corrieron con el piloto automático.
 - Un build *release* en un teléfono físico.

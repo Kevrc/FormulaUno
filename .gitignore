@@ -7,3 +7,6 @@ __pycache__/
 *.blend1
 
 .DS_Store
+
+# vídeo de demostración grabado del simulador (~20 MB)
+/demo/
