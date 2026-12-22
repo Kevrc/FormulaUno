@@ -1,16 +1,16 @@
-"""Genera el monoplaza para la app y, a petición, los circuitos con sus renders y el vídeo.
+"""Genera los assets del juego, las portadas del menú y, a petición, renders y el vídeo de una vuelta.
 
 Uso (Blender 5.x, sin interfaz):
     blender -b --factory-startup --python build_scene.py -- [--game] [--preview] [--video] [--only andino]
 
-Sin opciones   exporta mobile/assets/models/car.glb (el modelo que muestra la app).
+Sin opciones   muestra este uso.
 --game         assets del juego en mobile/assets/game/: car_game.glb y tracks/<id>.glb + <id>.json
 --preview      renders fijos en previews/ (vista general de cada circuito y planos del principal)
 --keyart       portadas del menú en mobile/assets/images/hero_<id>.jpg (parrilla con los 12 coches)
 --video        vídeo de una vuelta en previews/vuelta_andino.mp4 y la escena en previews/andino.blend
 
-El GLB lleva solo valores PBR planos, sin Draco ni texturas KTX2: model-viewer los cargaría
-desde un CDN y la app tiene que funcionar en modo avión.
+Los GLB llevan solo valores PBR planos, sin Draco ni texturas KTX2: sus decodificadores
+no van dentro de la app y el juego tiene que funcionar en modo avión.
 """
 
 import sys
@@ -25,7 +25,7 @@ from lib import car, circuit, game_export, geo, motion, render  # noqa: E402
 
 FPS = 24
 HERO_TRACK = "andino"
-OUT_DIR = HERE.parent / "assets" / "models"
+IMAGES_DIR = HERE.parent / "assets" / "images"
 GAME_DIR = HERE.parent / "assets" / "game"
 PREVIEW_DIR = HERE / "previews"
 
@@ -33,20 +33,6 @@ PREVIEW_DIR = HERE / "previews"
 def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     geo.reset()
-
-
-def export_car():
-    """Solo el monoplaza, parado y centrado: es lo que enseña el visor 3D de la app."""
-    reset_scene()
-    car.build()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / "car.glb"
-    bpy.ops.export_scene.gltf(
-        filepath=str(path), export_format="GLB", export_apply=True, export_animations=False,
-        export_draco_mesh_compression_enable=False, export_yup=True,
-        export_cameras=False, export_lights=False,
-    )
-    print(f"GLB monoplaza: {path} ({path.stat().st_size // 1024} KB)")
 
 
 def export_game(only=None):
@@ -90,11 +76,11 @@ def main():
             track = circuit.build(track_id, seed)
             cars = render.grid_cars(track, game_export.CAR_NOSE)
             render.lookdev()
-            render.keyart(bpy.context.scene, track, cars, OUT_DIR.parent / "images" / f"hero_{track_id}.jpg",
+            render.keyart(bpy.context.scene, track, cars, IMAGES_DIR / f"hero_{track_id}.jpg",
                           samples=int(args[args.index("--samples") + 1]) if "--samples" in args else 48)
         return
     if not ("--preview" in args or "--video" in args):
-        export_car()
+        print(__doc__)
         return
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     for seed, track_id in enumerate(circuit.LAYOUTS):

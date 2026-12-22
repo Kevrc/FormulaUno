@@ -30,7 +30,6 @@ FormulaUno/
 │       └── presentation/       axum: rutas, DTO JSON, errores → HTTP, pruebas del contrato
 └── mobile/
     ├── pubspec.yaml
-    ├── assets/models/car.glb   monoplaza 3D del garaje, hecho en Blender
     ├── assets/images/          car.png (si el 3D no carga) y las portadas hero_<circuito>.jpg
     ├── assets/game/            el juego en 3D: index.html + render.js + engine_sound.js (la carrera),
     │                           garage.html + garage.js (el garaje del menú), car.js (el coche, para los dos),
@@ -44,7 +43,7 @@ FormulaUno/
     │   │                       y GameAssetServer (sirve assets/game al WebView en 127.0.0.1)
     │   ├── logic/              SyncService, RaceController, simulación forge2d, IA y RaceSession
     │   └── ui/                 menú, pantalla de carrera (HUD, mandos, semáforo), vista 3D y tema
-    └── test/                   sync con HTTP simulado, dominio, simulación, pantallas y visor 3D
+    └── test/                   sync con HTTP simulado, dominio, simulación, pantallas y garaje 3D
 ```
 
 ## Arrancar el backend
@@ -105,8 +104,8 @@ flutter test
 
 **HTTP sin cifrar, solo en desarrollo**
 
-- **Android:** `android/app/src/debug/res/xml/network_security_config.xml` permite HTTP solo en los builds de depuración. El de `src/main`, que usa el build release, solo deja `localhost`, que necesita el visor 3D para servir el GLB.
-- **iOS:** `NSAllowsLocalNetworking` permite HTTP solo hacia la red local (`localhost`, IPs, `.local`), nunca hacia dominios públicos. A diferencia de Android, esta excepción también queda en el build release: el visor 3D la necesita para `localhost`. Un API de producción debería ir por HTTPS.
+- **Android:** `android/app/src/debug/res/xml/network_security_config.xml` permite HTTP solo en los builds de depuración. El de `src/main`, que usa el build release, solo deja `localhost` y `127.0.0.1`, donde `GameAssetServer` sirve el juego al WebView.
+- **iOS:** `NSAllowsLocalNetworking` permite HTTP solo hacia la red local (`localhost`, IPs, `.local`), nunca hacia dominios públicos. A diferencia de Android, esta excepción también queda en el build release: el juego la necesita para `127.0.0.1`. Un API de producción debería ir por HTTPS.
 
 **Cómo se juega**
 
@@ -198,12 +197,6 @@ curl "http://localhost:8080/leaderboard?track_id=trk-luna"
 
 Blender solo genera el archivo. La app no depende de Blender para funcionar.
 
-Generar el monoplaza que usa la app (`mobile/assets/models/car.glb`):
-
-```bash
-cd mobile/blender && blender -b --factory-startup --python build_scene.py
-```
-
 Generar los assets del juego (`mobile/assets/game/`: coche, circuitos en GLB y el JSON con trazado, muros, puntos de control, perfil de velocidad y parrilla):
 
 ```bash
@@ -222,7 +215,7 @@ Opcional: vídeo de una vuelta y escena editable, en `mobile/blender/previews/`,
 cd mobile/blender && blender -b --factory-startup --python build_scene.py -- --video --only andino
 ```
 
-Los GLB usan materiales PBR planos, sin Draco ni texturas KTX2. Así ni `model-viewer` ni three.js tienen que bajar decodificadores de internet, y el juego y el visor funcionan en modo avión.
+Los GLB usan materiales PBR planos, sin Draco ni texturas KTX2. Así three.js no tiene que bajar decodificadores de internet, y el juego funciona en modo avión.
 
 ## Arquitectura de la solución
 
@@ -315,7 +308,7 @@ RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ 
 
 - **Desviación pedida del enunciado.** El enunciado dejaba fuera los controles de conducción y pedía solo simular una vuelta. Por pedido expreso, la vuelta simulada se reemplazó por un juego de carreras. Lo que el enunciado evalúa (3 capas, offline-first, sync idempotente) sigue intacto.
 - **Física 2D con forge2d (Box2D en Dart).** Los circuitos son planos, así que basta física en el plano de la pista. Un motor 3D completo solo añadiría vuelcos que nadie pidió y sería más difícil de ajustar. Además, al ser Dart puro, corre dentro de `flutter test`.
-- **three.js en un WebView, dentro de la app.** Dibuja tal cual los GLB que salen de Blender. La app ya traía WebView por el visor del garaje. three.js va copiado en `assets/game/vendor` (versión fija, licencia MIT), sin CDN, para que el juego funcione en modo avión.
+- **three.js en un WebView, dentro de la app.** Dibuja tal cual los GLB que salen de Blender. three.js va copiado en `assets/game/vendor` (versión fija, licencia MIT), sin CDN, para que el juego funcione en modo avión.
 - **Circuitos a escala real (3,5–3,9 km).** Los primeros circuitos medían ~1,1 km y una vuelta perfecta duraba ~21 s. El backend rechaza toda vuelta de 40 s o menos, así que ninguna vuelta honesta se habría guardado. Se agrandaron los circuitos y no la regla. El exportador de Blender se niega a generar un circuito cuya vuelta perfecta dure menos de 50 s, y una prueba de Dart comprueba que los tres JSON de la app pasan de 45 s.
 - **Las vueltas de la IA no se guardan.** Solo se guardan las del jugador. Si no, la clasificación se llenaría de tiempos que nadie corrió.
 - **Una vuelta inválida no se guarda.** Es inválida si se salta un punto de control o se sale de la pista. Es como en la F1, y evita ganar tiempo con atajos.
@@ -334,7 +327,7 @@ Backend y sync comprobados el 21/12/2026; el juego, el 22/12/2026. En macOS con 
 | `business/` no referencia `axum` ni `sqlx` | ✅ | `grep -rniE "axum\|sqlx" backend/src/business` no encuentra nada, y además lo vigila una prueba |
 | `docker compose up --build` deja la API en el puerto 8080 | ✅ con matiz | Arrancó y respondió en `API_PORT=8088`, porque en la máquina de prueba el 8080 lo usaba otro programa. El contenedor escucha en 8080 y Compose publica `${API_PORT:-8080}` |
 | Enviar dos veces el mismo lote no duplica | ✅ | Con curl contra PostgreSQL real, el segundo envío responde todo `duplicate` y `count(*) = count(distinct id)` |
-| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 50 pruebas pasan: sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú, pantalla de carrera y resultados |
+| `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 56 pruebas pasan: sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú y garaje, pantalla de carrera y resultados |
 | Sin conexión: registrar 3 vueltas, cerrar, reabrir y verlas en la clasificación | ✅ con matiz | Con la versión anterior (vuelta simulada). Simulador iOS con la API apagada (`docker compose stop api`), porque el simulador no tiene modo avión. Detalle abajo |
 | Al reconectar y pulsar Sincronizar, las 3 pasan a `synced` y aparecen en `GET /leaderboard` | ✅ | Tras `docker compose start api` y **Sincronizar**: 3 `sincronizada`, 0 pendientes, y `GET /leaderboard?track_id=trk-andino` las devuelve con 25/18/15 puntos |
 | Garaje 3D sin red | ✅ | El garaje no usa el API: sus archivos salen de la app por `127.0.0.1`, como los de la carrera. En el simulador, cambiar de escudería hace entrar el coche nuevo. `garage_view_test.dart` comprueba qué se le pide a la página: el lado por el que entra, que un compañero de equipo no repita la animación y la pausa con el menú tapado. Si la página falla se ve `car.png` |
