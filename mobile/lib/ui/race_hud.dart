@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Lo que se dibuja encima del 3D: HUD, semáforo, minimapa, botones táctiles y
 // resultados. Todo son widgets Flutter: los toques van directo a la simulación
 // en Dart, sin pasar por JavaScript.
@@ -357,32 +359,39 @@ class RaceResults extends StatelessWidget {
                   ),
                   const Divider(),
                   Expanded(
-                    child: ListView(
-                      children: [
-                        for (final (i, r) in results.indexed)
-                          TimingRow(
-                            lead: 'P${i + 1}',
-                            title: driverById(r.id).name,
-                            subtitle: driverById(r.id).team,
-                            stripe:
-                                teamColors[driverById(r.id).team] ??
-                                Colors.grey,
-                            highlight: r.id == playerId,
-                            time: r.retired
-                                ? 'Abandono'
-                                : r.bestLapMs == null
-                                ? '--:--.---'
-                                : formatLapMs(r.bestLapMs!),
-                            // morado = vuelta rápida de la carrera
-                            timeColor:
-                                r.bestLapMs != null && r.bestLapMs == fastest
-                                ? timingPurple
-                                : Colors.white,
-                            note: r.bestLapMs == null && !r.retired
-                                ? '${r.lapsCompleted} v. · sin vuelta válida'
-                                : '${r.lapsCompleted} v.',
-                          ),
-                      ],
+                    // 12 filas: se construyen todas para poder llevar la tuya a la vista
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (final (i, r) in results.indexed)
+                            _RevealIf(
+                              r.id == playerId,
+                              child: TimingRow(
+                                lead: 'P${i + 1}',
+                                title: driverById(r.id).name,
+                                subtitle: driverById(r.id).team,
+                                stripe:
+                                    teamColors[driverById(r.id).team] ??
+                                    Colors.grey,
+                                highlight: r.id == playerId,
+                                time: r.retired
+                                    ? 'Abandono'
+                                    : r.bestLapMs == null
+                                    ? '--:--.---'
+                                    : formatLapMs(r.bestLapMs!),
+                                // morado = vuelta rápida de la carrera
+                                timeColor:
+                                    r.bestLapMs != null &&
+                                        r.bestLapMs == fastest
+                                    ? timingPurple
+                                    : Colors.white,
+                                note: r.bestLapMs == null && !r.retired
+                                    ? '${r.lapsCompleted} v. · sin vuelta válida'
+                                    : '${r.lapsCompleted} v.',
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   FilledButton.icon(
@@ -398,4 +407,30 @@ class RaceResults extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Al aparecer, desplaza la lista hasta [child] si [reveal]: si terminas P7 o
+/// más atrás, tu fila no queda escondida bajo las demás.
+class _RevealIf extends StatefulWidget {
+  const _RevealIf(this.reveal, {required this.child});
+
+  final bool reveal;
+  final Widget child;
+
+  @override
+  State<_RevealIf> createState() => _RevealIfState();
+}
+
+class _RevealIfState extends State<_RevealIf> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.reveal) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context, alignment: 0.5));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

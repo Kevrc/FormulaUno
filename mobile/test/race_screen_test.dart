@@ -136,4 +136,38 @@ void main() {
     );
     expect(mine.highlight, isTrue);
   });
+
+  testWidgets('resultados: si terminas atrás, tu fila se ve sin desplazarte', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: gameTheme(),
+        home: Scaffold(
+          body: RaceResults(
+            results: [
+              for (final d in drivers)
+                CarResult(
+                  id: d.id,
+                  lapsCompleted: 3,
+                  progress: 0,
+                  bestLapMs: 57000,
+                  finished: true,
+                  retired: false,
+                ),
+            ],
+            playerId: drivers.last.id,
+            savedLaps: 3,
+            onExit: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Terminaste P12'), findsOneWidget);
+    expect(find.text(drivers.last.name).hitTestable(), findsOneWidget);
+  });
 }
