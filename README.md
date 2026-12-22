@@ -240,14 +240,14 @@ WebView (three.js) ◀── GameAssetServer (127.0.0.1) ◀── assets/game �
 
 ### Separación por capas
 
-Los dos programas siguen la misma regla: **cada capa conoce solo a las de abajo, y las piezas se conectan en un único sitio**, la raíz de composición (`main.rs` en el backend, `main.dart` en la app). Ninguna otra parte del código crea sus propias dependencias.
+Los dos programas siguen la misma regla: **las dependencias apuntan hacia las reglas**. `business` en el backend y `domain` en la app no conocen a nadie, y las capas de fuera dependen de ellas. Lo que guarda datos o sale del teléfono (SQLite, HTTP, PostgreSQL) se crea solo en la raíz de composición (`main.rs` en el backend, `main.dart` en la app) y se pasa por constructor.
 
 #### Backend (Rust)
 
 | Capa | Carpeta | Qué hace | Puede usar | No puede usar | Cómo se prueba |
 |---|---|---|---|---|---|
 | **Presentación** | `presentation/` | Rutas axum. Convierte JSON en modelo y errores del negocio en códigos HTTP | `business` | `sqlx`, `persistence` | Contrato HTTP (`presentation/tests.rs`), con el repositorio en memoria |
-| **Negocio** | `business/` | Reglas del campeonato, idempotencia, clasificación y puntos. Define el trait `RaceRepository` con lo que necesita guardar y leer | solo `std`, `chrono` y `uuid` | `axum`, `sqlx` y las otras capas | Reglas (`business/tests.rs`) con `memory.rs`, un `RaceRepository` en memoria que solo existe en pruebas (`#[cfg(test)]`) |
+| **Negocio** | `business/` | Reglas del campeonato, idempotencia, clasificación y puntos. Define el trait `RaceRepository` con lo que necesita guardar y leer | solo `std`, `chrono` y `uuid` (y `tokio` en sus pruebas) | `axum`, `sqlx` y las otras capas | Reglas (`business/tests.rs`) con `memory.rs`, un `RaceRepository` en memoria que solo existe en pruebas (`#[cfg(test)]`) |
 | **Persistencia** | `persistence/` | `PgRaceRepository`: implementa el trait con sqlx, aplica las migraciones e inserta con `ON CONFLICT (id) DO NOTHING` | `business` (el trait y el modelo) | `axum`, `presentation` | Con curl contra PostgreSQL real (ver Criterios de aceptación) |
 | Raíz de composición | `main.rs` | Lee `DATABASE_URL`, crea `PgRaceRepository`, lo pasa a `RaceService` y el servicio al router | las tres | — | — |
 
@@ -269,6 +269,7 @@ Los dos programas siguen la misma regla: **cada capa conoce solo a las de abajo,
 - Dos matices, para que la tabla diga la verdad:
   - `logic` no es Dart puro: `RaceController` usa `ChangeNotifier` de `flutter/foundation`, que no dibuja nada. Lo prohibido son los widgets.
   - `ui` sí importa `data`, pero solo para leer archivos de la propia app (el JSON del circuito y el servidor local del 3D). SQLite y HTTP quedan fuera de su alcance.
+  - La carrera y el garaje crean sus propias piezas de juego mientras dura su pantalla: `RaceScreen` arma su `RaceSession`, y la vista 3D y el garaje usan el servidor local compartido (`GameAssetServer.shared()`). Nada de eso guarda datos ni sale del teléfono.
 
 ### Backend: tres capas
 
@@ -353,7 +354,9 @@ HomeScreen ──escudería elegida──▶ GarageView (WebView) ─▶ garage.
 6. **Bajar la clasificación (data).** `RaceApi.leaderboard` pide `GET /leaderboard` de cada circuito con `updated_after`. `LapStore.saveLeaderboard` guarda la tabla y el nuevo cursor en una transacción.
 7. **Pantalla (domain → ui).** `RaceController.refresh` mezcla la tabla guardada con las vueltas locales (`mergeLeaderboard`), y `HomeScreen` se vuelve a dibujar.
 
-Si los pasos 3 a 6 fallan, la vuelta sigue `pending` en el teléfono y se reintenta en el siguiente **Sincronizar**.
+Si algo falla a mitad de camino:
+- **Falla la subida (pasos 3 y 4):** ese lote sigue `pending` y se reintenta en el siguiente **Sincronizar**. Los lotes que el servidor ya confirmó quedan `synced`.
+- **Falla solo la descarga (paso 6):** las vueltas ya están `synced` y se siguen viendo, porque la mezcla también incluye las sincronizadas.
 
 ### Datos: una base en cada lado
 
