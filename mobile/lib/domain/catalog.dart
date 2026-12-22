@@ -40,3 +40,6 @@ const tracks = <Track>[
 
 Driver driverById(String id) =>
     drivers.firstWhere((d) => d.id == id, orElse: () => Driver(id, id, ''));
+
+/// Las escuderías en el orden del catálogo: cada una tiene dos pilotos y un coche.
+final teams = {for (final d in drivers) d.team}.toList(growable: false);

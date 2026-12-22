@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:formula_uno/data/track_asset_loader.dart';
@@ -13,14 +15,12 @@ import 'package:formula_uno/ui/track_outline.dart';
 /// Menú del juego: portada del circuito, piloto, circuito y el botón de salida
 /// siempre a mano. Solo pinta el estado de `RaceController` y le pasa los toques.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({
-    super.key,
-    required this.controller,
-    required this.carViewer,
-  });
+  const HomeScreen({super.key, required this.controller, required this.garage});
 
   final RaceController controller;
-  final Widget carViewer;
+
+  /// El coche del piloto elegido (en la app, `GarageView`; en pruebas, uno falso).
+  final Widget Function(Driver driver) garage;
 
   /// Cada vuelta válida de la carrera vuelve aquí y se guarda en SQLite como `pending`.
   void _race(BuildContext context) {
@@ -60,6 +60,15 @@ class HomeScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const _SectionTitle(
+                          'Tu monoplaza',
+                          'desliza para cambiar de escudería',
+                        ),
+                        _Garage(
+                          selected: controller.driver,
+                          onSelect: controller.selectDriver,
+                          viewer: garage,
+                        ),
                         const _SectionTitle('Piloto', 'elige con quién corres'),
                         _DriverPicker(
                           selected: controller.driver,
@@ -73,11 +82,6 @@ class HomeScreen extends StatelessWidget {
                           selected: controller.track,
                           onSelect: controller.selectTrack,
                         ),
-                        const _SectionTitle(
-                          'Tu monoplaza',
-                          'gíralo con el dedo',
-                        ),
-                        SizedBox(height: 230, child: carViewer),
                         const _SectionTitle(
                           'Sincronización',
                           'tus vueltas al servidor',
@@ -97,6 +101,25 @@ class HomeScreen extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 child: _StartBar(onStart: () => _race(context)),
+              ),
+              // que el menú no se lea por detrás de la hora y la batería
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: MediaQuery.paddingOf(context).top + 8,
+                child: const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xF00B0D12), Color(0x000B0D12)],
+                        stops: [0.7, 1],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -333,6 +356,122 @@ class _StartBarState extends State<_StartBar>
   );
 }
 
+/// El monoplaza de la escudería elegida. ◀ ▶ o deslizar cambian de escudería
+/// y eligen a su primer piloto; tocar un piloto de otro equipo también lo cambia.
+class _Garage extends StatelessWidget {
+  const _Garage({
+    required this.selected,
+    required this.onSelect,
+    required this.viewer,
+  });
+
+  final Driver selected;
+  final ValueChanged<Driver> onSelect;
+  final Widget Function(Driver driver) viewer;
+
+  /// px/s: más lento es arrastrar sin querer cambiar
+  static const _swipeSpeed = 250.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final team = teams.indexOf(selected.team);
+    final color = teamColors[selected.team] ?? Colors.grey;
+    void go(int step) =>
+        onSelect(drivers.firstWhere((d) => d.team == teams[team + step]));
+    final previous = team > 0 ? () => go(-1) : null;
+    final next = team < teams.length - 1 ? () => go(1) : null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (d) {
+        final speed = d.primaryVelocity ?? 0;
+        if (speed.abs() < _swipeSpeed) return;
+        // hacia la izquierda: el coche siguiente entra por la derecha
+        (speed < 0 ? next : previous)?.call();
+      },
+      child: SizedBox(
+        height: 220,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Semantics(
+              container: true,
+              image: true,
+              label: 'Monoplaza de ${selected.team}',
+              child: viewer(selected),
+            ),
+            Positioned(
+              left: 12,
+              top: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    width: 32,
+                    height: 4,
+                    color: color,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    selected.team.toUpperCase(),
+                    style: raceTitle.copyWith(fontSize: 16),
+                  ),
+                  Text(
+                    '${team + 1} / ${teams.length}',
+                    style: timing.copyWith(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _GarageArrow(
+                icon: Icons.chevron_left,
+                label: 'Escudería anterior',
+                onPressed: previous,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _GarageArrow(
+                icon: Icons.chevron_right,
+                label: 'Escudería siguiente',
+                onPressed: next,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GarageArrow extends StatelessWidget {
+  const _GarageArrow({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: onPressed,
+    tooltip: label,
+    iconSize: 32,
+    icon: Icon(icon),
+    style: IconButton.styleFrom(
+      backgroundColor: const Color(0x99000000),
+      foregroundColor: kerbWhite,
+      disabledBackgroundColor: Colors.transparent,
+      disabledForegroundColor: Colors.white24,
+    ),
+  );
+}
+
 /// Tarjetas de piloto con el color de su equipo; la elegida, resaltada.
 class _DriverPicker extends StatefulWidget {
   const _DriverPicker({required this.selected, required this.onSelect});
@@ -354,12 +493,31 @@ class _DriverPickerState extends State<_DriverPicker> {
   void initState() {
     super.initState();
     // que el piloto guardado se vea sin buscarlo (solo esta fila, no la página)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      final i = drivers.indexWhere((d) => d.id == widget.selected.id);
-      final x = (i - 0.5) * (_driverCardWidth + _driverCardGap);
-      _scroll.jumpTo(x.clamp(0, _scroll.position.maxScrollExtent));
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(jump: true));
+  }
+
+  @override
+  void didUpdateWidget(_DriverPicker old) {
+    super.didUpdateWidget(old);
+    // elegido desde el garaje: su tarjeta puede estar fuera de la vista
+    if (old.selected.id != widget.selected.id) _reveal(jump: false);
+  }
+
+  void _reveal({required bool jump}) {
+    if (!_scroll.hasClients) return;
+    final i = drivers.indexWhere((d) => d.id == widget.selected.id);
+    final x = ((i - 0.5) * (_driverCardWidth + _driverCardGap)).clamp(
+      0.0,
+      _scroll.position.maxScrollExtent,
+    );
+    if (jump) return _scroll.jumpTo(x);
+    unawaited(
+      _scroll.animateTo(
+        x,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   @override

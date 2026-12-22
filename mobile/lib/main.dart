@@ -5,8 +5,8 @@ import 'package:formula_uno/data/local_database.dart';
 import 'package:formula_uno/data/race_api.dart';
 import 'package:formula_uno/logic/race_controller.dart';
 import 'package:formula_uno/logic/sync_service.dart';
-import 'package:formula_uno/ui/car_viewer.dart';
 import 'package:formula_uno/ui/game_theme.dart';
+import 'package:formula_uno/ui/garage_view.dart';
 import 'package:formula_uno/ui/home_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -50,7 +50,10 @@ class FormulaUnoApp extends StatelessWidget {
       title: 'Fórmula Uno',
       debugShowCheckedModeBanner: false,
       theme: gameTheme(),
-      home: HomeScreen(controller: controller, carViewer: const CarViewer()),
+      home: HomeScreen(
+        controller: controller,
+        garage: (driver) => GarageView(driver: driver),
+      ),
     );
   }
 }

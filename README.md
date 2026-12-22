@@ -32,8 +32,9 @@ FormulaUno/
     ├── pubspec.yaml
     ├── assets/models/car.glb   monoplaza 3D del garaje, hecho en Blender
     ├── assets/images/          car.png (si el 3D no carga) y las portadas hero_<circuito>.jpg
-    ├── assets/game/            el juego en 3D: index.html + render.js + engine_sound.js, three.js r188 (vendor/),
-    │                           car_game.glb y tracks/<id>.glb + <id>.json (todo generado en Blender)
+    ├── assets/game/            el juego en 3D: index.html + render.js + engine_sound.js (la carrera),
+    │                           garage.html + garage.js (el garaje del menú), car.js (el coche, para los dos),
+    │                           three.js r188 (vendor/), car_game.glb y tracks/<id>.glb + <id>.json (de Blender)
     ├── blender/                script que genera los GLB, el JSON de cada circuito, las portadas y el vídeo
     ├── lib/
     │   ├── main.dart           raíz de composición
@@ -257,7 +258,7 @@ HTTP ─▶ presentation ─────────▶ business ◀────
 ### Móvil: offline-first
 
 ```
-ui (HomeScreen, CarViewer) ─▶ logic (RaceController, SyncService) ─▶ data (LapStore → SQLite, RaceApi → HTTP)
+ui (HomeScreen, GarageView) ─▶ logic (RaceController, SyncService) ─▶ data (LapStore → SQLite, RaceApi → HTTP)
                                          └──────────────▶ domain (tipos, catálogo, mezcla de clasificación)
 ```
 
@@ -289,7 +290,7 @@ RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ 
 - **La física y las reglas van en Dart; el WebView solo dibuja.** Recibe la posición, el giro y la velocidad de los 12 coches 30 veces por segundo e interpola entre una y otra. Si mañana three.js se cambiara por otro motor de dibujo, la simulación no se enteraría.
 - Por eso la carrera se prueba entera con `flutter test`, sin pantalla y con semilla fija: una carrera solo de IA en cada circuito, choques contra muros y entre coches, y la vuelta del jugador que llega a SQLite.
 - **La vuelta del juego entra por el mismo camino que cualquier otra.** `recordLap` → SQLite `pending` → **Sincronizar** → `/sync/batch`. El backend, las reglas, la sincronización y la clasificación no cambiaron.
-- `GameAssetServer` sirve `assets/game` solo en `127.0.0.1` y solo para GET de archivos de la app. Así el WebView carga los GLB sin red, igual que el visor del garaje.
+- `GameAssetServer` sirve `assets/game` solo en `127.0.0.1` y solo para GET de archivos de la app. Así la carrera y el garaje del menú cargan los GLB sin red.
 
 ## Decisiones tomadas (la opción más simple donde el enunciado no decía nada)
 
@@ -318,6 +319,7 @@ RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ 
 - **Circuitos a escala real (3,5–3,9 km).** Los primeros circuitos medían ~1,1 km y una vuelta perfecta duraba ~21 s. El backend rechaza toda vuelta de 40 s o menos, así que ninguna vuelta honesta se habría guardado. Se agrandaron los circuitos y no la regla. El exportador de Blender se niega a generar un circuito cuya vuelta perfecta dure menos de 50 s, y una prueba de Dart comprueba que los tres JSON de la app pasan de 45 s.
 - **Las vueltas de la IA no se guardan.** Solo se guardan las del jugador. Si no, la clasificación se llenaría de tiempos que nadie corrió.
 - **Una vuelta inválida no se guarda.** Es inválida si se salta un punto de control o se sale de la pista. Es como en la F1, y evita ganar tiempo con atajos.
+- **El garaje usa el mismo motor 3D que la carrera.** Al elegir otra escudería (con ◀ ▶, deslizando o tocando un piloto), su coche entra rodando, frena con el morro hundido y queda balanceándose en la plataforma; el anterior acelera y se va. Los dos pilotos de un equipo comparten coche, así que cambiar entre ellos no repite la animación. El garaje y la carrera pintan el mismo `car_game.glb` con el color del equipo (`car.js`), así que el coche que eliges es el que corre. Mientras la carrera tapa el menú, el garaje deja de dibujar.
 - **Menú en vertical, carrera en horizontal.** El menú se lee mejor de pie, y la carrera necesita ancho para los dos pulgares.
 - **Identidad propia** (`ui/game_theme.dart`): asfalto oscuro, rojo de carreras, títulos en cursiva gruesa y los colores de cronometraje de la F1 (morado = mejor vuelta, verde = válida, amarillo = pendiente). Sustituye al tema generado por Material.
 
@@ -335,7 +337,7 @@ Backend y sync comprobados el 21/12/2026; el juego, el 22/12/2026. En macOS con 
 | `flutter analyze` y `flutter test` pasan | ✅ | `flutter analyze` sin problemas; 50 pruebas pasan: sincronización con HTTP simulado, reglas de vuelta, daño, posiciones, una carrera solo de IA por circuito (los 12 terminan, nadie atraviesa un muro), menú, pantalla de carrera y resultados |
 | Sin conexión: registrar 3 vueltas, cerrar, reabrir y verlas en la clasificación | ✅ con matiz | Con la versión anterior (vuelta simulada). Simulador iOS con la API apagada (`docker compose stop api`), porque el simulador no tiene modo avión. Detalle abajo |
 | Al reconectar y pulsar Sincronizar, las 3 pasan a `synced` y aparecen en `GET /leaderboard` | ✅ | Tras `docker compose start api` y **Sincronizar**: 3 `sincronizada`, 0 pendientes, y `GET /leaderboard?track_id=trk-andino` las devuelve con 25/18/15 puntos |
-| Visor 3D sin red | ✅ | El monoplaza se ve con la API apagada. Que falte el GLB está cubierto por una prueba (`car_viewer_test.dart`) |
+| Garaje 3D sin red | ✅ | El garaje no usa el API: sus archivos salen de la app por `127.0.0.1`, como los de la carrera. En el simulador, cambiar de escudería hace entrar el coche nuevo. `garage_view_test.dart` comprueba qué se le pide a la página: el lado por el que entra, que un compañero de equipo no repita la animación y la pausa con el menú tapado. Si la página falla se ve `car.png` |
 | Vueltas del juego sin conexión y luego sincronizadas | ✅ | Con la API apagada se corrió una carrera en el Volcán con el piloto automático: terminó P8 con 3 vueltas válidas guardadas como pendientes. **Sincronizar** avisó "Sin conexión con el servidor" y no perdió nada. Tras `docker compose start api` y **Sincronizar**: 0 pendientes, y `GET /leaderboard?track_id=trk-volcan` da P1 `drv-01` con 57 833 ms y 25 puntos. En PostgreSQL, `count(*) = count(distinct id)` y ninguna vuelta baja de 40 s |
 | La carrera corre fluida | ✅ con matiz | 58–60 FPS con 12 coches en el simulador del Mac. No representa a un teléfono barato |
 
