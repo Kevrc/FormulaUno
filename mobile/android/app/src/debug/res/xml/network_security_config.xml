@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo en builds de depuración (reemplaza al de src/main): permite HTTP hacia el API de
+     desarrollo (10.0.2.2 en el emulador o la IP del PC en la red local). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
