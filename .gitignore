@@ -1,0 +1,9 @@
+# Rust
+/target/
+
+# Blender: salidas regenerables con build_scene.py (renders, vídeo, escena, copias .blend1)
+/mobile/blender/previews/
+__pycache__/
+*.blend1
+
+.DS_Store
