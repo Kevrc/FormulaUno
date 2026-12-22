@@ -1,0 +1,35 @@
+# API (Rust) + PostgreSQL. Arranque: docker compose up --build
+# La API queda en http://localhost:8080 (si ese puerto está ocupado: API_PORT=8088 docker compose up).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: formula_uno
+      POSTGRES_USER: formula
+      # Solo para desarrollo local; en otro entorno se pasa por variable o secreto.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-formula_dev}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U formula -d formula_uno"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # Sin "ports": la base de datos solo es accesible desde la API, dentro de la red de Compose.
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgres://formula:${POSTGRES_PASSWORD:-formula_dev}@db:5432/formula_uno
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        # La API aplica las migraciones al arrancar: necesita la base de datos ya aceptando conexiones.
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
