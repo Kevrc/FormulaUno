@@ -158,9 +158,9 @@ void main() {
       // La carrera acaba cuando el jugador (aquí con piloto automático, sale P10) cruza la meta.
       expect(session.phase, RacePhase.finished);
       expect(finished, isNotEmpty);
-      // En tráfico hay toques que sacan a alguno de los límites (por eso existen
-      // los choques), pero la mayoría de vueltas son limpias y todas pasan de 40 s.
-      expect(laps.length, greaterThanOrEqualTo(finished.length ~/ 2));
+      // En tráfico algún toque puede sacar a alguien de los límites, pero casi
+      // todas las vueltas son limpias y todas pasan de 40 s.
+      expect(laps.length, greaterThanOrEqualTo(finished.length - 2));
       for (final ms in laps) {
         expect(ms, inInclusiveRange(40001, 120000));
       }

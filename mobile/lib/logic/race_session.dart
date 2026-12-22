@@ -30,6 +30,8 @@ const _stuckSteps = 4 * simStepsPerSecond;
 const _wrongWaySteps = 3 * simStepsPerSecond;
 const _towSpeed =
     1.0; // un coche abandonado se retira cuando ya casi está parado
+const _minReaction = 12; // pasos (0,2 s) desde que se apagan las luces
+const _maxReaction = 30; // 0,5 s: unos salen mejor que otros
 const _maxRaceSteps = 15 * 60 * simStepsPerSecond; // red de seguridad: 15 min
 
 /// Habilidad por equipo (orden del catálogo): ninguno llega a la vuelta perfecta.
@@ -145,15 +147,18 @@ class RaceSession {
     bool rivals = true,
   }) : _rng = Random(seed),
        _rules = LapRules.forTrack(track) {
+    // parrilla barajada: si los rápidos salieran delante, nadie adelantaría
     final others = [
       for (final d in drivers)
         if (rivals && d.id != playerId) d.id,
-    ];
+    ]..shuffle(_rng);
     gridOrder = [...others]
       ..insert(min(playerGridSlot, others.length), playerId);
     _sim = RaceSimulation(track, gridOrder);
     for (final (index, d) in drivers.indexed) {
       final skill = _skillFor(index, _rng);
+      _reaction[d.id] =
+          _minReaction + _rng.nextInt(_maxReaction - _minReaction);
       if (!gridOrder.contains(d.id)) continue;
       _drivers[d.id] = AiDriver(
         skill: skill,
@@ -181,6 +186,7 @@ class RaceSession {
   final _finishedAt = <String, int>{};
   final _stuck = <String, int>{};
   final _wrongWay = <String, int>{};
+  final _reaction = <String, int>{};
   late final int _holdSteps;
   RacePhase phase = RacePhase.lights;
   int _step = 0;
@@ -297,6 +303,8 @@ class RaceSession {
             ? const CarControls(brake: 1)
             : car.id == playerId && !autopilot
             ? player
+            : _step - _goStep! < _reaction[car.id]!
+            ? const CarControls(brake: 1) // aún no reacciona al semáforo
             : _drivers[car.id]!.drive(car, _sim.cars, _sim),
   };
 
