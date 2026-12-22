@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Formula Uno</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0d12; overflow: hidden; touch-action: none; }
+    canvas { display: block; }
+    #fps { position: fixed; left: 8px; bottom: 6px; color: #7CFC00; font: 12px monospace; }
+  </style>
+</head>
+<body>
+  <!-- Solo dibuja: la física, la IA y las reglas corren en Dart (lib/logic) y llegan aquí como poses. -->
+  <script type="module" src="./render.js"></script>
+</body>
+</html>

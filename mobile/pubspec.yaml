@@ -40,6 +40,7 @@ dependencies:
   http: ^1.7.0
   model_viewer_plus: ^1.10.0
   forge2d: ^0.15.1
+  webview_flutter: ^4.14.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -65,6 +66,11 @@ flutter:
   assets:
     - assets/models/car.glb
     - assets/images/car.png
+    - assets/game/
+    - assets/game/tracks/
+    - assets/game/vendor/
+    - assets/game/vendor/loaders/
+    - assets/game/vendor/utils/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
