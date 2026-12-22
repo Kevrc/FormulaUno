@@ -30,8 +30,10 @@ void main() {
     expect(
       imports.where((line) {
         final target = line.split(' → ').last;
-        return !target.startsWith('dart:') &&
-            !target.startsWith('package:formula_uno/domain/');
+        // dart:ui es el motor de Flutter: tampoco vale en domain
+        return target == 'dart:ui' ||
+            !target.startsWith('dart:') &&
+                !target.startsWith('package:formula_uno/domain/');
       }),
       isEmpty,
     );
