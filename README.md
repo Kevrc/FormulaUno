@@ -277,7 +277,9 @@ RaceScreen (HUD, mandos, semáforo) ──toques──▶ RaceSession ──▶ 
      │                                            │            AiDriver × 11
      │                                            │            domain: lap_rules, race_standings, damage
      │                                            └─ vuelta válida ─▶ RaceController.recordLap ─▶ SQLite (pending)
-     └─ poses a 30 Hz ─▶ RaceView3D (WebView) ─▶ render.js + three.js  ◀── GameAssetServer (127.0.0.1)
+     └─ poses a 30 Hz ─────────▶ RaceView3D (WebView) ─▶ render.js ──┐
+                                                                     ├─▶ car.js + three.js ◀── GameAssetServer (127.0.0.1)
+HomeScreen ──escudería elegida──▶ GarageView (WebView) ─▶ garage.js ─┘
 ```
 
 - **La física y las reglas van en Dart; el WebView solo dibuja.** Recibe la posición, el giro y la velocidad de los 12 coches 30 veces por segundo e interpola entre una y otra. Si mañana three.js se cambiara por otro motor de dibujo, la simulación no se enteraría.
