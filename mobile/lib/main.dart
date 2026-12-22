@@ -14,7 +14,8 @@ import 'package:sqflite/sqflite.dart';
 
 /// URL del API. Por defecto, el anfitrión visto desde el emulador de Android.
 /// Simulador iOS: `--dart-define=API_URL=http://localhost:8080`
-/// Teléfono físico: `--dart-define=API_URL=http://IP-DE-TU-PC:8080` (misma red Wi-Fi)
+/// Teléfono físico: `--dart-define=API_URL=http://NOMBRE-DE-TU-MAC.local:8080` (misma Wi-Fi;
+/// el nombre sale de `scutil --get LocalHostName` y, a diferencia de la IP, no cambia)
 const apiUrl = String.fromEnvironment(
   'API_URL',
   defaultValue: 'http://10.0.2.2:8080',
