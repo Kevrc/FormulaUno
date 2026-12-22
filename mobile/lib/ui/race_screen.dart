@@ -11,6 +11,7 @@ import 'package:formula_uno/domain/leaderboard_merge.dart' show formatLapMs;
 import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
 import 'package:formula_uno/logic/race_simulation.dart';
+import 'package:formula_uno/ui/game_theme.dart';
 import 'package:formula_uno/ui/race_hud.dart';
 import 'package:formula_uno/ui/race_view_3d.dart';
 
@@ -263,7 +264,7 @@ class _RaceScreenState extends State<RaceScreen>
     _toastTimer?.cancel();
     _session?.dispose();
     _snapshot.dispose();
-    unawaited(SystemChrome.setPreferredOrientations(const []));
+    unawaited(SystemChrome.setPreferredOrientations(menuOrientations));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }

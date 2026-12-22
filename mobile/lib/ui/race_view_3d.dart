@@ -10,14 +10,6 @@ import 'package:formula_uno/logic/race_simulation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Colores de cada equipo del catálogo para pintar los coches.
-const teamColors = <String, Color>{
-  'Escudería Cóndor': Color(0xFFD7263D),
-  'Volta Racing': Color(0xFF1B4DD8),
-  'Tormenta GP': Color(0xFFF4B400),
-  'Ámbar Motorsport': Color(0xFFFF7A00),
-  'Pacífico Racing': Color(0xFF00A19A),
-  'Quasar F1 Team': Color(0xFF7B2FF7),
-};
 
 enum RaceCamera { chase, cockpit }
 

@@ -7,9 +7,11 @@ import 'package:formula_uno/domain/damage.dart';
 import 'package:formula_uno/domain/leaderboard_merge.dart' show formatLapMs;
 import 'package:formula_uno/domain/track_data.dart';
 import 'package:formula_uno/logic/race_session.dart';
+import 'package:formula_uno/ui/game_theme.dart';
+import 'package:formula_uno/ui/track_outline.dart';
 
 const _panelColor = Color(0xB3101218);
-const _red = Color(0xFFE10600);
+const _red = racingRed;
 const _hud = TextStyle(
   color: Colors.white,
   fontWeight: FontWeight.w800,
@@ -193,38 +195,9 @@ class _Minimap extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    var (minX, minY, maxX, maxY) = (
-      double.infinity,
-      double.infinity,
-      -double.infinity,
-      -double.infinity,
-    );
-    for (final p in track.pts) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
-    }
-    final scale = [
-      size.width / (maxX - minX),
-      size.height / (maxY - minY),
-    ].reduce((a, b) => a < b ? a : b);
-    final dx = (size.width - (maxX - minX) * scale) / 2;
-    final dy = (size.height - (maxY - minY) * scale) / 2;
-    // la simulación tiene la Y hacia arriba; la pantalla, hacia abajo
-    Offset at(double x, double y) =>
-        Offset(dx + (x - minX) * scale, size.height - dy - (y - minY) * scale);
-
-    final path = Path()
-      ..moveTo(
-        at(track.pts.first.x, track.pts.first.y).dx,
-        at(track.pts.first.x, track.pts.first.y).dy,
-      );
-    for (var i = 4; i < track.pts.length; i += 4) {
-      final o = at(track.pts[i].x, track.pts[i].y);
-      path.lineTo(o.dx, o.dy);
-    }
-    path.close();
+    final map = TrackProjection(track, size);
+    final at = map.at;
+    final path = map.outline();
     canvas.drawPath(
       path,
       Paint()

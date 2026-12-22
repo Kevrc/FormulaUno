@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:formula_uno/ui/game_theme.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 
 /// Visor 3D del monoplaza. El GLB va dentro de la app (funciona en modo avión).
@@ -48,7 +49,11 @@ class _CarViewerState extends State<CarViewer> {
           ar: false,
           autoRotate: true,
           cameraControls: true,
-          backgroundColor: const Color(0xFF1B1B1F),
+          // el visor es ancho y bajo: acercar para que el coche lo llene
+          cameraOrbit: '30deg 76deg 72%',
+          interactionPrompt: InteractionPrompt.none,
+          shadowIntensity: 1,
+          backgroundColor: asphalt,
           // model-viewer dispara "error" si el GLB está dañado: se cambia a la imagen.
           relatedJs:
               "document.getElementById('car')"
