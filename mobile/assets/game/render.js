@@ -231,6 +231,7 @@ let fpsFrames = 0;
 let fpsSince = performance.now();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.1, clock.getDelta());
+  fitView();
   if (curr && cars.length) {
     applyPoses(dt);
     updateCamera(dt);
@@ -274,11 +275,19 @@ function startSound() {
 // en la app el WebView puede sonar sin toque; en un navegador (modo ?demo) hace falta un clic
 addEventListener('pointerdown', () => audio?.resume().catch(() => {}));
 
-addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
+// En un iPhone real la página carga antes de que la pantalla termine de girar a
+// horizontal, y WKWebView no siempre avisa con 'resize': la carrera se quedaba
+// con el ancho del teléfono en vertical. Por eso el tamaño se mira cada fotograma.
+let viewW = innerWidth;
+let viewH = innerHeight;
+function fitView() {
+  if (innerWidth === viewW && innerHeight === viewH) return;
+  viewW = innerWidth;
+  viewH = innerHeight;
+  renderer.setSize(viewW, viewH);
+  camera.aspect = viewW / viewH;
   camera.updateProjectionMatrix();
-});
+}
 
 /** Nube de partículas con vida propia (chispas, humo) en un solo draw call. */
 function Particles(max, { color, size, additive, map, alpha = 1 }) {

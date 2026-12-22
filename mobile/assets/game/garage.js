@@ -147,7 +147,14 @@ function animate(a, dt) {
   rollWheels(a.car, Math.abs(a.x - before));
 }
 
+// WKWebView no siempre avisa con 'resize' al girar el teléfono (al volver de la
+// carrera, en horizontal): el tamaño se mira cada fotograma
+let viewW = 0;
+let viewH = 0;
 function fit() {
+  if (innerWidth === viewW && innerHeight === viewH) return;
+  viewW = innerWidth;
+  viewH = innerHeight;
   const aspect = innerWidth / innerHeight;
   const half = THREE.MathUtils.degToRad(camera.fov / 2);
   const distance = Math.max(SPAN / 2 / (Math.tan(half) * aspect), 2 / Math.tan(half));
@@ -177,11 +184,11 @@ function studioReflections() {
 const clock = new THREE.Clock();
 function loop() {
   const dt = Math.min(0.05, clock.getDelta());
+  fit();
   for (const a of [...actors]) animate(a, dt);
   renderer.render(scene, camera);
 }
 
-addEventListener('resize', fit);
 fit();
 renderer.setAnimationLoop(loop);
 
