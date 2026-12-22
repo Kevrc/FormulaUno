@@ -39,6 +39,7 @@ dependencies:
   uuid: ^4.7.0
   http: ^1.7.0
   model_viewer_plus: ^1.10.0
+  forge2d: ^0.15.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
