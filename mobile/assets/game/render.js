@@ -130,6 +130,7 @@ window.F1 = {
 
   camera(mode) {
     cameraMode = mode;
+    cameraYaw = null; // si no, al volver de la cabina la cámara gira alrededor del coche desde el ángulo viejo
     const helmet = cars[player]?.helmet ?? [];
     helmet.forEach((m) => { m.visible = mode !== 'cockpit'; });
   },
